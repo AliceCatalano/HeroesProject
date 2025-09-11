@@ -1,5 +1,5 @@
 clear, clc, close all
-addpath 'C:\Users\Alice Catalano\Desktop\Behavioural-and-EEG\eeglab2024.0'
+addpath 'C:\Users\acatalano\Documents\eeglab2025.0.0'
 eeglab;
 % Base folder path for data analysis
 baseFolderPath = 'C:\Alice\HEROES\VirtualData\Subjects';
