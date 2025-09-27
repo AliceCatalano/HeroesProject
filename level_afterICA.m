@@ -5,7 +5,7 @@ addpath 'C:\Users\Alice Catalano\Desktop\Behavioural-and-EEG\eeglab2024.0'
 % Load initial dataset
 subject = input('Enter the subject name (e.g., LV#): ', 's');
 datasetFilename = input('Enter the dataset filename (e.g., LV#_ICA.set): ', 's');
-datasetPath = ['C:\Alice\HEROES\VirtualData\Subjects\LV', subject];
+datasetPath = ['home/acatalano/Desktop/HeroesData/LV', subject];
 EEG = pop_loadset('filename', datasetFilename, 'filepath', datasetPath);
 %EEG = pop_loadset('filename', '04_ICA.set', 'filepath', 'C:\Users\pesci\Desktop\EEGset');
 

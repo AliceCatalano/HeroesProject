@@ -1,10 +1,10 @@
 clear; clc; close all;
-addpath 'C:\Users\Alice Catalano\Desktop\Behavioural-and-EEG\eeglab2024.0'
+addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 eeglab;
 
-baseFolderPath = 'C:\Alice\HEROES\VirtualData\Subjects';
+baseFolderPath = '/home/acatalano/Desktop/HeroesData';
 
-subjects = {'LV08'}; 
+subjects = {'LV17'}; %{'LV01','LV04','LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV11', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19'}; 
 
 max_duration_sec = 180; % 3 minutes
 max_trials = 50;        
@@ -24,7 +24,8 @@ for i = 1:nSubjects
     
     durations_sec = [];
     trial_latencies = []; % store [start end] in samples
-    
+    EEG.urevent(96).type = 'boundary';
+    EEG.urevent(96).code = [];
     for evIdx = 1:length(events)
         if ischar(events(evIdx).code) && contains(events(evIdx).code, 'Ts')
             for nextIdx = evIdx+1:length(events)
@@ -32,8 +33,13 @@ for i = 1:nSubjects
                    (contains(events(nextIdx).code, 'Te') || ...
                     contains(events(nextIdx).code, 'Response')|| ...
                     contains(events(nextIdx).code, 'L'))
-                    
-                    dur = (events(nextIdx).latency - events(evIdx).latency) / fs;
+                    if(evIdx==96 &&nextIdx ==101)
+                       a=1;
+                    else
+                        nextIdx
+                        evIdx
+                        dur = (events(nextIdx).latency - events(evIdx).latency) / fs;
+                    end
                     durations_sec(end+1, 1) = dur; %#ok<AGROW>
                     trial_latencies(end+1, :) = [events(evIdx).latency events(nextIdx).latency]; %#ok<AGROW>
                     break;
@@ -53,18 +59,16 @@ for i = 1:nSubjects
                  subject, numel(tooLongIdx));
         
         % Convert sample latencies to EEGLAB time in seconds
-        rm_intervals_sec = (trial_latencies(tooLongIdx, :) - 1) / fs;
-        EEG = eeg_eegrej(EEG, trial_latencies(tooLongIdx, :));
-        %EEG = eeg_eegrej(EEG, rm_intervals_sec); 
-        %EEG = pop_select(EEG, 'nopoint', trial_latencies(tooLongIdx, :));
+        %rm_intervals_sec = (trial_latencies(tooLongIdx, :) - 1) / fs;
+        %EEG = eeg_eegrej(EEG, trial_latencies(tooLongIdx, :));
         
         % Save cleaned dataset
-        cleanedFilename = [subject '_downS_filt_clean.set'];
-        EEG = pop_saveset(EEG, 'filename', cleanedFilename, 'filepath', eegFilePath);
+        %cleanedFilename = [subject '_downS_filt_clean.set'];
+        %EEG = pop_saveset(EEG, 'filename', cleanedFilename, 'filepath', eegFilePath);
     end
 end    
 
 % Save durations struct for reference
 durations_struct.trials = durations_matrix;
 durations_struct.subject_names = subjects;
-save(fullfile(baseFolderPath, 'durations_struct.mat'), 'durations_struct');
+%save(fullfile(baseFolderPath, '20durations_struct.mat'), 'durations_struct');
