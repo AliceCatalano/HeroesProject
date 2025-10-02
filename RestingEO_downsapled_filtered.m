@@ -6,8 +6,7 @@ baseFolderPath = '/home/acatalano/Desktop/HeroesData';
 
 % List of subjects or sessions to process
 %subjects = {'LV01', 'LV05', 'LV07', 'LV08', 'LV09', 'LV10', 'LV11', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV18', 'LV19', 'LV20'};
-subjects = {'LV01'};
-
+subjects = {'LV17'};
 
 
 
@@ -31,7 +30,7 @@ for i = 1:length(subjects)
     %EEG = pop_select( EEG, 'rmchannel',{'CP1'});
     mEEG = pop_newset(ALLEEG, mEEG, 1,'gui','off');
     
-    EEG = pop_saveset(EEG, 'filename', [subject '_EO_downS_filt.set'], 'filepath', eegFilePath);
+    EEG = pop_saveset(mEEG, 'filename', [subject '_EO_downS_filt.set'], 'filepath', eegFilePath);
     eeglab redraw
 end
  
