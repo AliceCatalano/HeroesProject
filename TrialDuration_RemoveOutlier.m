@@ -1,11 +1,10 @@
- 
-% clear; clc; close all;
+clear; clc; close all;
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 eeglab;
 baseFolderPath = '/home/acatalano/Desktop/HeroesData';
 subjects = {'LV01','LV04','LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV11', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19', 'LV20'};
 
-subjects = {'LV01'};
+%subjects = {'LV17'};
 max_trials = 50;
 
 nSubjects = numel(subjects);
@@ -13,7 +12,7 @@ durations_matrix = NaN(max_trials, nSubjects);
 Ts2bound_struct = struct();
 
 for i = 1:nSubjects
-    subject = subjects{1};
+    subject = subjects{i};
     eegFilePath = fullfile(baseFolderPath, subject);
     datasetFilename = [subject '_final.set'];
 
@@ -26,9 +25,17 @@ for i = 1:nSubjects
 
     % --- Loop through events
     for evIdx = 1:length(events)
+        
         if contains(events(evIdx).code, 'Ts')
             Ts_latency = events(evIdx).latency;
-
+            if contains(subject, 'LV13') && evIdx ==79 
+                disp(["skip event "  evIdx])
+                continue;
+            elseif contains(subject, 'LV17') && evIdx ==106 
+                disp(["skip event "  evIdx])
+                continue;
+            end
+            disp(["the id " evIdx " with code " events(evIdx).code])
             for nextIdx = evIdx+1:length(events)
                 % Check if it's a boundary event (EEGLAB marks boundaries with empty code)
                 if isempty(events(nextIdx).code)
@@ -42,6 +49,7 @@ for i = 1:nSubjects
                         (contains(events(nextIdx).code, 'Te') || ...
                          contains(events(nextIdx).code, 'Response') || ...
                          contains(events(nextIdx).code, 'L'))
+                    disp(["the id " nextIdx " with code " events(nextIdx).code " is the final event"])
                     dur = (events(nextIdx).latency - events(evIdx).latency) / fs;
                     durations_sec(end+1,1) = dur; %#ok<AGROW>
                     break;
@@ -77,3 +85,144 @@ end
 % Display summary
 T = table(subjects', min_Ts2bound, 'VariableNames', {'Subject','Min_Ts2Boundary_sec'});
 disp(T);
+%%
+% =========================
+% OUTLIER DETECTION & PLOT
+% =========================
+
+threshold = 180; % duration threshold in seconds
+[max_trials, nSubjects] = size(durations_matrix);
+
+% 1. Automatic outlier detection
+auto_outliers = durations_matrix > threshold;
+
+% 2. Manual (hardcoded) outliers
+% Create a structure that maps subject names to trial indices
+manual_outliers = struct();
+manual_outliers.LV08 = [12, 16, 17, 45];  % example: mark trials 3, 7, 15 for LV01
+manual_outliers.LV12 = [25];
+manual_outliers.LV13 = [16, 36];
+manual_outliers.LV14 = [15, 43];
+manual_outliers.LV15 = [16, 17, 27, 39, 43];
+manual_outliers.LV16 = [25, 28, 33];
+manual_outliers.LV18 = [1, 44];
+manual_outliers.LV19 = [36];
+manual_outliers.LV20 = [29];
+% Add more as needed...
+
+% Initialize full mask
+final_outliers = auto_outliers;
+
+% Apply manual overrides
+subject_list = subjects;
+for i = 1:nSubjects
+    subj = subject_list{i};
+    if isfield(manual_outliers, subj)
+        trial_ids = manual_outliers.(subj);
+        % Mark manually chosen trials as outliers
+        final_outliers(trial_ids, i) = true;
+    end
+end
+
+% 3. Scatter plot visualization
+figure;
+hold on;
+for i = 1:nSubjects
+    % Get trial indices
+    y = (1:max_trials)';
+    x = repmat(i, max_trials, 1);
+    
+    % Normal vs outlier
+    %normal_trials = durations_matrix(:, i) <= threshold & ~final_outliers(:, i);
+    %scatter(x(normal_trials), y(normal_trials), 30, [0.7 0.7 0.7], 'filled'); % gray
+    
+    outlier_trials = final_outliers(:, i);
+    scatter(x(outlier_trials), y(outlier_trials), 40, 'r', 'filled'); % red
+end
+hold off;
+
+xticks(1:nSubjects);
+xticklabels(subject_list);
+xlabel('Subjects');
+ylabel('Trial number');
+title('Outlier Trials per Subject');
+grid on;
+set(gca, 'YDir', 'reverse'); % optional: top-to-bottom trial numbering
+
+%%
+nSkippedPerTrial = sum(final_outliers, 2, 'omitnan');
+
+% Create bar plot
+figure;
+bar(1:max_trials, nSkippedPerTrial, 'FaceColor', [0.8 0.2 0.2], 'EdgeColor', 'none'); hold on;
+yMean = mean(nSkippedPerTrial, 'omitnan');
+plot([1, max_trials], [yMean, yMean], 'k--', 'LineWidth', 1.5);
+xlabel('Trial Number');
+ylabel('Number of Outliers');
+title('Number of Subjects taking too much time Each Trial');
+grid on;
+xlim([0, max_trials + 1]);
+ylim([0, nSubjects + 1]);
+xticks([0 10 20 30 40 50])
+xticklabels({'Liv 1','Liv 2','Liv 3','Liv 4','Liv 5', 'end'})
+% Optionally add text labels above bars
+text(1:max_trials, nSkippedPerTrial + 0.2, string(nSkippedPerTrial), ...
+    'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 8);
+
+%% =========================
+% MEAN TRIAL DURATION (EXCLUDING OUTLIERS)
+% =========================
+
+% Copy durations and set outliers to NaN
+durations_no_outliers = durations_matrix;
+durations_no_outliers(final_outliers) = NaN;
+
+% Compute mean duration per trial (ignore NaNs)
+mean_duration_per_trial = mean(durations_no_outliers, 2, 'omitnan');
+
+% Create bar plot
+figure;
+bar(1:max_trials, mean_duration_per_trial, ...
+    'FaceColor', [0.3 0.6 0.9], 'EdgeColor', 'none');
+xlabel('Trial Number');
+ylabel('Mean Duration (s)');
+title('Mean Trial Duration (Excluding Outliers)');
+grid on;
+xlim([0, max_trials + 1]);
+
+% Optional: add line for global mean
+hold on;
+yMeanAll = mean(mean_duration_per_trial, 'omitnan');
+plot([1, max_trials], [yMeanAll, yMeanAll], 'k--', 'LineWidth', 1.5);
+legend({'Mean per trial','Global mean'}, 'Location','best');
+
+xticks([0 10 20 30 40 50])
+xticklabels({'Liv 1','Liv 2','Liv 3','Liv 4','Liv 5', 'end'})
+hold off;
+
+%% =========================
+% SAVE ALL FIGURES (robust version)
+% =========================
+outputDir = '/home/acatalano/Desktop/HeroesProject/Images/Behavioural';
+if ~exist(outputDir, 'dir')
+    mkdir(outputDir);
+end
+
+figHandles = findall(0, 'Type', 'figure');
+
+for i = 1:length(figHandles)
+    fig = figHandles(i);
+    figure(fig);
+    
+    figNamePNG = sprintf('TrialDur_Figure_%02d.png', i);
+    figNameFIG = sprintf('TrialDur_Figure_%02d.fig', i);
+
+    % Use exportgraphics (more robust, no paper size issues)
+    exportgraphics(fig, fullfile(outputDir, figNamePNG), 'Resolution', 150);
+    
+    % Optional MATLAB figure format
+    savefig(fig, fullfile(outputDir, figNameFIG));
+end
+
+disp(['✅ All figures saved successfully in: ' outputDir]);
+
