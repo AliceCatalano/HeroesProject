@@ -69,7 +69,7 @@ for i = 1:nSubjects
     % Optional: display summary
     fprintf('Subject %s: %d trials, mean duration = %.2fs\n', subject, nTrials, mean(durations_sec, 'omitnan'));
 end
-
+save(fullfile(baseFolderPath, '20durations_struct.mat'), 'durations_matrix');
 % --- Example of post-analysis ---
 % Compute min Ts→boundary time per subject
 subject_names = fieldnames(Ts2bound_struct);
@@ -89,6 +89,8 @@ disp(T);
 % =========================
 % OUTLIER DETECTION & PLOT
 % =========================
+a=load('/home/acatalano/Desktop/HeroesData/20durations_struct.mat');
+subjects = {'LV01','LV04','LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV11', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19', 'LV20'};
 
 threshold = 180; % duration threshold in seconds
 [max_trials, nSubjects] = size(durations_matrix);
@@ -177,27 +179,57 @@ text(1:max_trials, nSkippedPerTrial + 0.2, string(nSkippedPerTrial), ...
 durations_no_outliers = durations_matrix;
 durations_no_outliers(final_outliers) = NaN;
 
-% Compute mean duration per trial (ignore NaNs)
+% Compute mean and std duration per trial (ignore NaNs)
 mean_duration_per_trial = mean(durations_no_outliers, 2, 'omitnan');
+mean_std_per_trial  = std(durations_no_outliers, 0, 2, 'omitnan');
 
-% Create bar plot
+% Define number of levels and trials per level
+trials_per_level = 10; % change this to match your data
+num_levels = ceil(max_trials / trials_per_level);
+
+% Create color map for levels
+colors = lines(num_levels); % distinct colors
+
+% Create new figure
 figure;
-bar(1:max_trials, mean_duration_per_trial, ...
-    'FaceColor', [0.3 0.6 0.9], 'EdgeColor', 'none');
+hold on;
+
+% Plot each level separately with spacing
+spacing = 2; % space between levels
+x_positions = [];
+
+for lvl = 1:num_levels
+    % Determine trials belonging to this level
+    start_idx = (lvl - 1) * trials_per_level + 1;
+    end_idx = min(lvl * trials_per_level, max_trials);
+    trials = start_idx:end_idx;
+
+    % Shift x positions for spacing
+    x_vals = trials + (lvl - 1) * spacing;
+    x_positions = [x_positions, x_vals];
+
+    % Plot with error bars (mean ± std)
+    errorbar(x_vals, mean_duration_per_trial(trials), mean_std_per_trial(trials), ...
+        'o', 'Color', colors(lvl,:), 'MarkerFaceColor', colors(lvl,:), ...
+        'MarkerEdgeColor', 'k', 'CapSize', 6, 'LineWidth', 1.5);
+end
+
+% Add global mean line
+yMeanAll = mean(mean_duration_per_trial, 'omitnan');
+plot([min(x_positions), max(x_positions)], [yMeanAll, yMeanAll], 'k--', 'LineWidth', 1);
+
+% Formatting
 xlabel('Trial Number');
 ylabel('Mean Duration (s)');
 title('Mean Trial Duration (Excluding Outliers)');
-grid on;
-xlim([0, max_trials + 1]);
+grid off;
 
-% Optional: add line for global mean
-hold on;
-yMeanAll = mean(mean_duration_per_trial, 'omitnan');
-plot([1, max_trials], [yMeanAll, yMeanAll], 'k--', 'LineWidth', 1.5);
-legend({'Mean per trial','Global mean'}, 'Location','best');
+% X ticks for levels
+level_centers = (1:num_levels) * (trials_per_level + spacing/2);
+xticks(level_centers);
+xticklabels(arrayfun(@(x) sprintf('Liv %d', x), 1:num_levels, 'UniformOutput', false));
 
-xticks([0 10 20 30 40 50])
-xticklabels({'Liv 1','Liv 2','Liv 3','Liv 4','Liv 5', 'end'})
+legend({'Global mean', 'Mean ± STD per level'}, 'Location','best');
 hold off;
 
 %% =========================

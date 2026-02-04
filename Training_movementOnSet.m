@@ -1,8 +1,8 @@
-clear;
+clear; clc; close all
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 eeglab;
 basePath = '/home/acatalano/Desktop/HeroesData';
-subjects = {'LV01'};
+subjects = {'LV05'};
 max_trials = 50;
 nSubjects = numel(subjects);
 numTrialsPerLevel = 10;
@@ -197,4 +197,164 @@ for j = 1:nSubjects
     % EEG = pop_saveset(EEG, 'filename', [subject '_with_MvOn.set'], ...
     %     'filepath', eegFilePath);
     % fprintf('Saved: %s\n', [subject '_with_MvOn.set']);
+end
+
+%% --- Visualization: Plot 3D movement for a selected Level and Repetition ---
+fprintf('\n=== 3D Movement Visualization ===\n');
+
+% Ask for user input (or set manually)
+lvlToPlot = input('Enter Level number to plot: ');
+repToPlot = input('Enter Repetition number to plot: ');
+
+% Build mocap file path
+mocapFile = fullfile(basePath, subject, 'MocapData', ...
+    sprintf('Level%d', lvlToPlot), ...
+    sprintf('motiondata_Rep%d.txt', repToPlot));
+
+if ~isfile(mocapFile)
+    error('File not found: %s', mocapFile);
+end
+
+% Load motion capture data
+data = readtable(mocapFile);
+
+% Extract coordinates
+R_X = data.Position_R_X; R_Y = data.Position_R_Y; R_Z = data.Position_R_Z;
+L_X = data.Position_L_X; L_Y = data.Position_L_Y; L_Z = data.Position_L_Z;
+
+% --- (Re-use movement detection logic for this specific trial) ---
+windowSize = 10;
+movementThreshold = 0.01;
+stabilityWindow = 15;
+stabilityThresh = 0.002;
+
+% Detect stabilization (reuse same logic)
+spikeEnd_R = find(movstd(R_Z, stabilityWindow) < stabilityThresh, 1);
+spikeEnd_L = find(movstd(L_Z, stabilityWindow) < stabilityThresh, 1);
+if isempty(spikeEnd_R), spikeEnd_R = stabilityWindow; end
+if isempty(spikeEnd_L), spikeEnd_L = stabilityWindow; end
+
+% Detect movement onset
+onsetTime_R = NaN; onsetTime_L = NaN;
+for t = spikeEnd_R:(length(R_X) - windowSize)
+    R_X_change = R_X(t+windowSize) - R_X(t);
+    R_Y_change = R_Y(t+windowSize) - R_Y(t);
+    R_Z_change = abs(R_Z(t+windowSize) - R_Z(t));
+    if (R_X_change < -movementThreshold) && ...
+       (R_Y_change > movementThreshold) && ...
+       (R_Z_change > movementThreshold)
+        if any(strcmp(data.Properties.VariableNames, 'CumulativeTimeDifferenceInSeconds'))
+            onsetTime_R = data.CumulativeTimeDifferenceInSeconds(t);
+        else
+            onsetTime_R = (t - 1) / 100; % default 100 Hz
+        end
+        onsetIdx_R = t;
+        break;
+    end
+end
+
+for t = spikeEnd_L:(length(L_X) - windowSize)
+    L_X_change = L_X(t+windowSize) - L_X(t);
+    L_Y_change = L_Y(t+windowSize) - L_Y(t);
+    L_Z_change = abs(L_Z(t+windowSize) - L_Z(t));
+    if (L_X_change < -movementThreshold) && ...
+       (L_Y_change > movementThreshold) && ...
+       (L_Z_change > movementThreshold)
+        if any(strcmp(data.Properties.VariableNames, 'CumulativeTimeDifferenceInSeconds'))
+            onsetTime_L = data.CumulativeTimeDifferenceInSeconds(t);
+        else
+            onsetTime_L = (t - 1) / 100;
+        end
+        onsetIdx_L = t;
+        break;
+    end
+end
+
+% % Decide which onset to use
+% if ~isnan(onsetTime_R) && (isnan(onsetTime_L) || onsetTime_R < onsetTime_L)
+%     onsetTime = onsetTime_R;
+%     onsetIdx = onsetIdx_R;
+%     whichHand = 'Right';
+% elseif ~isnan(onsetTime_L)
+%     onsetTime = onsetTime_L;
+%     onsetIdx = onsetIdx_L;
+%     whichHand = 'Left';
+% else
+%     warning('No movement onset detected for this trial.');
+%     onsetIdx = [];
+%     whichHand = 'None';
+% end
+
+% --- 3D Plot ---
+figure('Color', 'w', 'Name', sprintf('Level %d Rep %d - 3D Movement', lvlToPlot, repToPlot));
+hold on; grid on; axis equal;
+plot3(R_X, R_Y, R_Z, 'r-', 'LineWidth', 1.2);
+plot3(L_X, L_Y, L_Z, 'b-', 'LineWidth', 1.2);
+
+% Mark movement onset point
+if ~isnan(onsetIdx_R)
+    plot3(R_X(onsetIdx_R), R_Y(onsetIdx_R), R_Z(onsetIdx_R), ...
+        'ro', 'MarkerSize', 5, 'MarkerFaceColor', 'r');
+end
+if ~isnan(onsetIdx_L)
+    plot3(L_X(onsetIdx_L), L_Y(onsetIdx_L), L_Z(onsetIdx_L), ...
+        'bo', 'MarkerSize', 5, 'MarkerFaceColor', 'b');
+end
+
+% Add text labels for onset times
+if ~isnan(onsetIdx_R)
+    text(R_X(onsetIdx_R), R_Y(onsetIdx_R), R_Z(onsetIdx_R), ...
+        sprintf('  Right (%.3fs)', onsetTime_R), 'Color', 'r', 'FontSize', 10);
+end
+if ~isnan(onsetIdx_L)
+    text(L_X(onsetIdx_L), L_Y(onsetIdx_L), L_Z(onsetIdx_L), ...
+        sprintf('  Left (%.3fs)', onsetTime_L), 'Color', 'b', 'FontSize', 10);
+end
+
+title(sprintf('3D Movement - Level %d Rep %d', lvlToPlot, repToPlot), 'FontSize', 12);
+xlabel('X position'); ylabel('Y position'); zlabel('Z position');
+legend({'Right Hand', 'Left Hand'}, 'Location', 'best');
+view(45, 25);
+hold off;
+%%
+newPointsCallback(data, R_X, R_Y, R_Z, L_X, L_Y, L_Z);
+
+% --- Callback function for "New Points" ---
+function newPointsCallback(data, R_X, R_Y, R_Z, L_X, L_Y, L_Z)
+    prompt = { ...
+        'New Left  [x y z] (blank = keep same):', ...
+        'New Right [x y z] (blank = keep same):'};
+    answer = inputdlg(prompt, 'Insert New Starting Points', [1 60]);
+
+    if isempty(answer)
+        return; % cancelled
+    end
+
+    hold on; % ensure you can plot over existing figure
+
+    % Update left hand point
+    if ~isempty(answer{1})
+        newL = str2num(answer{1}); %#ok<ST2NM>
+        if numel(newL)==3
+            [~, newIdxL] = min(vecnorm([L_X L_Y L_Z] - newL, 2, 2));
+            fprintf('→ New Left onset: sample %d  (%.3f s)\n', ...
+                newIdxL, data.CumulativeTimeDifferenceInSeconds(newIdxL));
+            plot3(L_X(newIdxL), L_Y(newIdxL), L_Z(newIdxL), ...
+                'bp','MarkerFaceColor','b','MarkerSize',10);
+        end
+    end
+
+    % Update right hand point
+    if ~isempty(answer{2})
+        newR = str2num(answer{2}); %#ok<ST2NM>
+        if numel(newR)==3
+            [~, newIdxR] = min(vecnorm([R_X R_Y R_Z] - newR, 2, 2));
+            fprintf('→ New Right onset: sample %d  (%.3f s)\n', ...
+                newIdxR, data.CumulativeTimeDifferenceInSeconds(newIdxR));
+            plot3(R_X(newIdxR), R_Y(newIdxR), R_Z(newIdxR), ...
+                'rp','MarkerFaceColor','r','MarkerSize',10);
+        end
+    end
+
+    drawnow;
 end

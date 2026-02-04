@@ -3,8 +3,8 @@ clear, clc, close all
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 eeglab;
 %subj x trial x chan x freq
-subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19','LV20'};
-%subjects = {'LV01'};
+%subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19','LV20'};
+subjects = {'LV07'};
 base_path = '/home/acatalano/Desktop/HeroesData';
 conditions = {'EO1', 'EO2'};
 % Loop through each subject/session
@@ -15,7 +15,7 @@ for i = 1:length(subjects)
     for cond = 1:length(conditions)
         condition = conditions{cond};
         eegFileName = [subject '_' condition '_final.set'];
-        eegFiles = {'EO1_cleaned.set', 'EO2_cleaned.set'};
+        %eegFiles = {'EO1_cleaned.set', 'EO2_cleaned.set'};
 
         % Load EEG data
         EEG = pop_loadset('filename', eegFileName, 'filepath', subjectFolder);

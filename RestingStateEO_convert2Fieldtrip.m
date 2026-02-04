@@ -6,14 +6,15 @@ ft_defaults;
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 base_path = '/home/acatalano/Desktop/HeroesData';
 
-subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16','LV17', 'LV18', 'LV19','LV20'};
+%subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16','LV17', 'LV18', 'LV19','LV20'};
+subjects =  {'LV07'};
 [ALLEEG, EEG, CURRENTSET, ALLCOM] = eeglab;
 
 for i = 1:length(subjects)
     subject = subjects{i};
     eegFilePath = fullfile(base_path, subject, '/RestingState');
-    datasetFilename = [subject '_EO1_final_epochs.set'];
-    %datasetFilename = [subject '_EO2_final_epochs.set'];
+    %datasetFilename = [subject '_EO1_final_epochs.set'];
+    datasetFilename = [subject '_EO2_final_epochs.set'];
     fullInputPath = fullfile(eegFilePath, datasetFilename);
     disp(['Processing file: ' fullInputPath]);
     
@@ -26,8 +27,8 @@ for i = 1:length(subjects)
     data = eeglab2fieldtrip(EEG, 'preprocessing', 'none');
     
     % Save the FieldTrip data
-    outputFilename = [subject '_EO1_Fieldtrip.mat'];
-    %outputFilename = [subject '_EO2_Fieldtrip.mat'];
+    %outputFilename = [subject '_EO1_Fieldtrip.mat'];
+    outputFilename = [subject '_EO2_Fieldtrip.mat'];
     outputFilepath = fullfile(eegFilePath, outputFilename);
     save(outputFilepath, 'data');
 end

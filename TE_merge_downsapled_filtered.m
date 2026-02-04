@@ -1,11 +1,11 @@
 clear, clc, close all
-addpath 'C:\Users\Alice Catalano\Desktop\Behavioural-and-EEG\eeglab2024.0'
+addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 
 % Base folder path for data analysis
-baseFolderPath = 'C:\Alice\HEROES\VirtualData\Subjects';
+baseFolderPath = '/home/acatalano/Desktop/HeroesData/';
 
 % List of subjects or sessions to process
-subjects = {'LV07'};
+subjects = {'LV01'};
 
 eeglab;
 
@@ -13,7 +13,7 @@ eeglab;
 for i = 1:length(subjects)
     subject = subjects{i};
 
-    eegFilePath = ['C:\Alice\HEROES\VirtualData\Subjects\', subject, '\Elastici'];
+    eegFilePath = [baseFolderPath, subject, '/Elastici'];
     eegFileName1 = [subject '_TE1.vhdr'];
     eegFileName2 = [subject '_TE2.vhdr'];
 

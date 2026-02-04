@@ -63,7 +63,7 @@ for iSub = 1:nSubjects
         end
         
         % Find all motiondata files in this level
-        fileList = dir(fullfile(level_path, 'motiondata_Rep*.txt'));
+        fileList = dir(fullfile(level_path, 'motiondata_Rep*.mat'));
         
         if isempty(fileList)
             fprintf('  [!] No motion files found in Level%d\n', lvl);
@@ -81,52 +81,43 @@ for iSub = 1:nSubjects
             
             try
                 % Read motion data
-                T = readtable(filePath, 'VariableNamingRule', 'preserve');
+                T = load(filePath);%readtable(filePath, 'VariableNamingRule', 'preserve');
                 
                 % ---- Extract position columns ----
                 % Try different column name variations
-                if all(ismember({'PosThimb_R_X','PosThimb_R_Y','PosThimb_R_Z'}, T.Properties.VariableNames))
-                    x = T.PosThimb_R_X;
-                    y = T.PosThimb_R_Y;
-                    z = T.PosThimb_R_Z;
-                elseif all(ismember({'X','Y','Z'}, T.Properties.VariableNames))
-                    x = T.X;
-                    y = T.Y;
-                    z = T.Z;
-                else
-                    warning('  [!] Missing position columns in %s', fileList(k).name);
-                    fprintf('      Available columns: %s\n', strjoin(T.Properties.VariableNames, ', '));
-                    continue;
-                end
+                xR = T.Thimb_R_X_filt;
+                yR = T.Thimb_R_Y_filt;
+                zR = T.Thimb_R_Z_filt;
                 
                 % Remove NaN values
-                validIdx = ~isnan(x) & ~isnan(y) & ~isnan(z);
-                x = x(validIdx);
-                y = y(validIdx);
-                z = z(validIdx);
+                validIdx = ~isnan(xR) & ~isnan(yR) & ~isnan(zR);
+                xR = xR(validIdx);
+                yR = yR(validIdx);
+                zR = zR(validIdx);
                 
-                if length(x) < 3
+                if length(xR) < 3
                     warning('  [!] Insufficient data points in %s', fileList(k).name);
                     continue;
                 end
                 
                 % ---- Compute velocity magnitude ----
-                vel_x = gradient(x);
-                vel_y = gradient(y);
-                vel_z = gradient(z);
-                velMag = sqrt(vel_x.^2 + vel_y.^2 + vel_z.^2);
+                vel_xR = gradient(xR);
+                vel_yR = gradient(yR);
+                vel_zR = gradient(zR);
+                velMagR = sqrt(vel_xR.^2 + vel_yR.^2 + vel_zR.^2);
                 
                 % ---- Estimate sampling rate ----
                 if ismember('CumulativeTimeDifferenceInSeconds', T.Properties.VariableNames)
                     time = T.CumulativeTimeDifferenceInSeconds(validIdx);
                     dt = diff(time);
                     fs = 1 / mean(dt(dt > 0), 'omitnan');
+                    
                 else
                     fs = 100; % fallback sampling rate
                 end
                 
                 % ---- Compute smoothness (Spectral Arc Length) ----
-                smoothness = spectralArcLength(velMag, fs);
+                smoothness = spectralArcLength(velMagR, fs);
                 
                 % Store in global trial array
                 trial_smoothness(trial_counter) = smoothness;

@@ -28,8 +28,11 @@ validSpectrum = input('Is the spectrum valid? Yes (1) or No (0): ');
 
 % Check user response
 if ~validSpectrum
-    fprintf('Spectrum not valid. Exiting...\n');
-    return;
+    fprintf('Spectrum not valid. ');
+    interpolate = input('Enter channels to interpolate (e.g., [1 2 5]): ');
+    EEG = pop_interp(EEG, EEG.chanlocs(interpolate), 'spherical');
+    figure; pop_spectopo(EEG, 1, [0 870448.0068], 'EEG', 'freq', [3 6 12 20], 'freqrange',[2 40], 'electrodes','off');
+    
 end
 
 % Load full dataset with all channels
@@ -54,6 +57,22 @@ title('EO1');
 fig2 = figure; pop_spectopo(EEG2, 2, [0 870448.0068], 'EEG', 'freq', [2 6 12 20], 'freqrange',[2 40], 'electrodes','off');
 title('EO2');
 
+validSpectrum = input('Is the spectrum valid? Yes (1) or No (0): ');
+
+% Check user response
+if ~validSpectrum
+    fprintf('Spectrum not valid. Exiting...\n');
+    channelsToInterpolate = input('Enter channels to interpolate (e.g., [1 2 5]): ');
+    category = input('Enter the category of the EEG: ', 's'); 
+    nameeeg = ['EEG', category];
+    if nameeeg == 'EEG1'
+        EEG1 = pop_interp(EEG1, EEG.chanlocs(channelsToInterpolate), 'spherical');
+        figure; pop_spectopo(EEG1, 1, [0 870448.0068], 'EEG', 'freq', [3 6 12 20], 'freqrange',[2 40], 'electrodes','off');title('EO1');
+    elseif nameeeg == 'EEG2'
+        EEG2 = pop_interp(EEG2, EEG2.chanlocs(channelsToInterpolate), 'spherical');
+        figure; pop_spectopo(EEG2, 1, [0 870448.0068], 'EEG', 'freq', [3 6 12 20], 'freqrange',[2 40], 'electrodes','off');title('EO2');
+    end
+end
 
 % Ask for subject ID
 % Save the dataset with subject ID in the file name
