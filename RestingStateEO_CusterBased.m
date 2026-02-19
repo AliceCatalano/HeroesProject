@@ -8,14 +8,14 @@ eeglab;
 subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18', 'LV19','LV20'}; 
 %subjects =  {'LV01'};
 
-base_path = '/home/acatalano/Desktop/HeroesData';
-images_path = '/home/acatalano/Desktop/HeroesData/RestingStateFFT';  % fixed typo (added /home/acatalano)
+base_path = '/home/acatalano/Desktop/HeroesData/RestingState';
+images_path = 'home/acatalano/Desktop/HeroesData/RestingState/fftImages'; 
 
 conditions = {'EO1', 'EO2'};
 bands = {'Theta', 'Alpha', 'Beta', 'Gamma'};
 freq_ranges = [4 8; 8 14; 15 25; 25 35];
 stats = cell(length(bands),1);
-
+Clusterstatistic = struct();
 for cond = 1:length(conditions)
     condition = conditions{cond};
     filename = [condition '.mat']; 
@@ -24,38 +24,35 @@ end
 
 cfg = [];
 cfg.keepindividual = 'yes';  % Keep individual subject data for later statistical comparison
-grandavg_cond1 = ft_freqgrandaverage(cfg, all_data_cond1{:});
-grandavg_cond2 = ft_freqgrandaverage(cfg, all_data_cond2{:});
-grandavg_cond1.elec = all_data_cond2{1,1}.elec;
-grandavg_cond2.elec = all_data_cond2{1,1}.elec;
+grandavg_cond1 = ft_freqgrandaverage(cfg, all_data_cond1_norm{:});
+grandavg_cond2 = ft_freqgrandaverage(cfg, all_data_cond2_norm{:});
+grandavg_cond1.elec = all_data_cond1_norm{1,1}.elec;
+grandavg_cond2.elec = all_data_cond2_norm{1,1}.elec;
 
-totalpow1 = (grandavg_cond1.powspctrm(:,:,:,:) - nanmean(grandavg_cond1.powspctrm(:,:,:, :),[3,2,4,1])) ./ nanmean(grandavg_cond1.powspctrm(:,:,:, :),[3,2,4,1]);
-totalpow2 = (grandavg_cond2.powspctrm(:,:,:,:) - nanmean(grandavg_cond2.powspctrm(:,:,:, :),[3,2,4,1])) ./ nanmean(grandavg_cond2.powspctrm(:,:,:, :),[3,2,4,1]);
 
-grandavg_cond1.powspctrm = totalpow1;
-grandavg_cond2.powspctrm = totalpow2;
-
-EEG = pop_loadset('filename', 'LV01_EO_downS_filt.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV01/RestingState');
+EEG = pop_loadset('filename', 'LV04_EO_downS_filt.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV04/RestingState');
 %% Prepare data for cluster-based permutation test
+bands = {'Theta', 'Alpha', 'Beta', 'Gamma'};
+freq_ranges = [4 8; 8 14; 15 25; 25 35];
 for b = 1:length(bands)
     fprintf('\n=== Running stats for %s band (%d–%d Hz) ===\n', bands{b}, freq_ranges(b,1), freq_ranges(b,2));
     cfg = [];
     cfg.channel          = 'EEG';
     cfg.latency          = 'all';   % Use all time points
     cfg.frequency        = [freq_ranges(b,1) freq_ranges(b,2)];  % Frequency range
-    cfg.avgoverfreq     = 'yes';
+    cfg.avgoverfreq      = 'yes';
     cfg.method           = 'montecarlo';
     cfg.statistic        = 'ft_statfun_depsamplesT';  % Paired samples t-test
     cfg.correctm         = 'cluster';
-    cfg.clusteralpha     = 0.05;
+    cfg.clusteralpha     =  0.01;
     cfg.clusterstatistic = 'maxsum';
     cfg.minnbchan        = 2; %2
     cfg.tail             = 0;       % Two-sided test
     cfg.clustertail      = 0;
-    cfg.alpha            = 0.05;
     cfg.numrandomization = 1000;    % Number of permutations
     
     cfg_neighb.method    = 'distance';
+    cfg_neighb.neighbourdist = 1;
     cfg.neighbours       = ft_prepare_neighbours(cfg_neighb, grandavg_cond1);
     
     subj = 17;
@@ -74,11 +71,10 @@ for b = 1:length(bands)
     cfg.ivar     = 2;
     
     % Perform cluster-based permutation test
-    stat = ft_freqstatistics(cfg, grandavg_cond1, grandavg_cond2);
+    stat = ft_freqstatistics(cfg, grandavg_cond2, grandavg_cond1);
     statCurr = stat;
+    Clusterstatistic.(bands{b}) = stat;
     % Initialize so variables always exist
-
-
     nonzero_channelsN = [];
     nonzero_channelsP = [];
     if isfield(statCurr, 'negclusterslabelmat') && ~isempty(statCurr.negclusterslabelmat)
@@ -93,6 +89,7 @@ for b = 1:length(bands)
     figure;
     topoplot(stat.stat, EEG.chanlocs, 'gridscale', 100, 'headrad', 0.61, 'electrodes', 'off', 'maplimits', [-5 5], 'emarker2', {el, 'o', [0 0 0], 5, 1});
     title(sprintf('Cluster test: %s band (%d–%d Hz)', bands{b}, freq_ranges(b,1), freq_ranges(b,2)));
+    colorbar;
     % ---- Plot results ----
     % figure;
     % cfg_plot = [];
@@ -110,8 +107,10 @@ eo1=nanmean(grandavg_cond1.powspctrm(:,:,:),3); %[sbj, chn, freq]
 eo2=nanmean(grandavg_cond2.powspctrm(:,:,:),3); %[sbj, chn, freq]
 [H,P,CI,STATS] = ttest(eo2, eo1);
 figure;
-topoplot(STATS.tstat, EEG.chanlocs, 'gridscale', 100, 'headrad', 0.61, 'electrodes', 'off', 'maplimits', [-5 5],'emarker2', {el, 'o', [0 0 0],5,1}); 
+topoplot(STATS.tstat, EEG.chanlocs, 'gridscale', 100, 'headrad', 0.61, 'electrodes', 'off', 'maplimits', [-5 5]); 
 cbar =  colorbar;
 ylabel(cbar, 'T-values');  
 title('T-values Topography - eo2 - eo1');
 
+% In Gamma found 1 negative clusters in observed data <0.01 with
+% 15electrodes

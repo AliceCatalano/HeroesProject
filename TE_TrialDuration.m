@@ -217,6 +217,17 @@ fprintf('LV06 TE2 estimated mean: %.2fs\n', mean(lv06_eeg_TE2_estimated, 'omitna
 %% =========================
 % COMPARISON BETWEEN TE1 AND TE2
 % =========================
+baseFolderPath = '/home/acatalano/Desktop/HeroesData';
+subjects = {'LV04','LV05','LV06','LV07','LV08','LV09','LV10','LV11','LV12','LV13','LV14','LV15','LV16','LV17','LV18','LV19','LV20'};
+load(fullfile(baseFolderPath, 'TE1_durations_matrix.mat'));
+load(fullfile(baseFolderPath, 'TE2_durations_matrix.mat'));
+nSubjects = numel(subjects);
+
+durations_matrix_TE1(:,16)=[];
+durations_matrix_TE2(:,16) = [];
+durations_matrix_TE1(:,6)=[];
+durations_matrix_TE2(:,6) = [];
+
 mean_TE1 = mean(durations_matrix_TE1, 1, 'omitnan');
 mean_TE2 = mean(durations_matrix_TE2, 1, 'omitnan');
 
@@ -224,12 +235,14 @@ figure;
 bar([mean_TE1' mean_TE2']);
 xlabel('Subjects');
 ylabel('Mean Trial Duration (s)');
-title('Comparison of Mean Trial Duration: TE1 vs TE2');
+title('Comparison between subject Mean Trial Duration: TE1 vs TE2');
 legend({'TE1','TE2'}, 'Location','northwest');
 xticks(1:nSubjects);
 xticklabels(subjects);
 
-%% =========================
+diff_means = mean_TE1 - mean_TE2;
+[h_diff,p_diff] = lillietest(diff_means);
+% =========================
 % STATISTICAL TEST (paired)
 % =========================
 validIdx = ~isnan(mean_TE1) & ~isnan(mean_TE2);
@@ -242,7 +255,7 @@ if pval < 0.05
 else
     disp('→ No significant difference between TE1 and TE2.');
 end
-%%
+%
 Y = [mean_TE1(:), mean_TE2(:)];
 Y = Y(all(~isnan(Y),2), :);
 
@@ -269,4 +282,3 @@ xticklabels({'TE1','TE2'});
 ylabel('Mean Trial Duration (s)');
 title('Mean Trial Duration per Subject');
 box on;
-

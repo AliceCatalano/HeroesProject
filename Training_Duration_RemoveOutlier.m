@@ -85,11 +85,10 @@ end
 % Display summary
 T = table(subjects', min_Ts2bound, 'VariableNames', {'Subject','Min_Ts2Boundary_sec'});
 disp(T);
-%%
-% =========================
+%% =========================
 % OUTLIER DETECTION & PLOT
 % =========================
-a=load('/home/acatalano/Desktop/HeroesData/20durations_struct.mat');
+load('/home/acatalano/Desktop/HeroesData/20durations_struct.mat');
 subjects = {'LV01','LV04','LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV11', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19', 'LV20'};
 
 threshold = 180; % duration threshold in seconds
@@ -256,5 +255,64 @@ for i = 1:length(figHandles)
     savefig(fig, fullfile(outputDir, figNameFIG));
 end
 
-disp(['✅ All figures saved successfully in: ' outputDir]);
+disp(['All figures saved successfully in: ' outputDir]);
 
+%% =========================
+% SUBJECT SUMMARY TABLE
+% =========================
+
+nSubjects = numel(subjects);
+
+Outliers_n  = NaN(nSubjects,1);
+Skipped_n   = NaN(nSubjects,1);
+Total_skip  = NaN(nSubjects,1);
+Mean_with   = NaN(nSubjects,1);
+Mean_without= NaN(nSubjects,1);
+Min_Ts2B    = NaN(nSubjects,1);
+First_Ts2B  = NaN(nSubjects,1);
+
+for i = 1:nSubjects
+    
+    subj = subjects{i};
+    
+    % Outliers
+    Outliers_n(i) = sum(final_outliers(:,i),'omitnan');
+    
+    % Skipped (missing durations)
+    Skipped_n(i) = sum(isnan(durations_matrix(:,i)));
+    
+    % Total skipped
+    Total_skip(i) = sum(final_outliers(:,i) | isnan(durations_matrix(:,i)));
+    
+    % Means
+    Mean_with(i)    = mean(durations_matrix(:,i),'omitnan');
+    Mean_without(i) = mean(durations_no_outliers(:,i),'omitnan');
+    
+    % Ts → boundary metrics
+    if isfield(Ts2bound_struct,subj) && ~isempty(Ts2bound_struct.(subj))
+        Min_Ts2B(i)   = min(Ts2bound_struct.(subj));
+        First_Ts2B(i) = Ts2bound_struct.(subj)(1);
+    end
+end
+
+% Build table
+SummaryTable = table( ...
+    subjects', ...
+    Outliers_n, ...
+    Skipped_n, ...
+    Total_skip, ...
+    Mean_with, ...
+    Mean_without, ...
+    Min_Ts2B, ...
+    First_Ts2B, ...
+    'VariableNames', { ...
+    'Subject', ...
+    'Outliers_time_number', ...
+    'Skipped', ...
+    'Total_trial_skipped', ...
+    'Mean_duration_with_outlier', ...
+    'Mean_duration_without_outlier', ...
+    'Min_Ts2Boundary_sec', ...
+    'Time_Ts_first_boundary'});
+
+disp(SummaryTable)

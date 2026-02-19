@@ -4,7 +4,7 @@ addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 eeglab;
 %subj x trial x chan x freq
 %subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17', 'LV18', 'LV19','LV20'};
-subjects = {'LV07'};
+subjects = {'LV13'};
 base_path = '/home/acatalano/Desktop/HeroesData';
 conditions = {'EO1', 'EO2'};
 % Loop through each subject/session
@@ -39,7 +39,7 @@ for i = 1:length(subjects)
         % Save the processed EEG dataset with events
         saveFileName = [eegFileName(1:end-4) '_with_events.set'];
         [ALLEEG, EEG, CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'gui', 'off');
-        EEG = pop_saveset(EEG, 'filename', saveFileName, 'filepath', subjectFolder);
+        %EEG = pop_saveset(EEG, 'filename', saveFileName, 'filepath', subjectFolder);
         
         % Create epochs based on 'R' events
         EEG = pop_epoch(EEG, {'R'}, [-1 5], 'newname',[eegFileName(1:end-4) '_epochs'], 'epochinfo', 'yes');

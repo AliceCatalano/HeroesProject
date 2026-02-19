@@ -8,17 +8,16 @@ eeglab;
 subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV09', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18', 'LV19','LV20'}; 
 %subjects =  {'LV07'};
 base_path = '/home/acatalano/Desktop/HeroesData';
-images_path = '/home/acatalano/Desktop/HeroesData/RestingStateFFT';  % fixed typo (added /home/acatalano)
+images_path = '/home/acatalano/Desktop/HeroesData/RestingState/fftImages';  % fixed typo (added /home/acatalano)
 
 conditions = {'EO1', 'EO2'};
 bands = {'Theta', 'Alpha', 'Beta', 'Gamma'};
 freq_ranges = [4 8; 8 14; 15 25; 25 35];
 
 %% Frequency analysis on all frequency and normalization of power distributetd on channels
-all_data_cond1 = cell(length(subjects), 1);
-all_data_cond2 = cell(length(subjects), 1);
 nSubj = length(subjects);
 nBands = length(bands);
+EEG_reference = pop_loadset('filename', 'LV04_EO_downS_filt.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV04/RestingState');
 
 for i = 1:length(subjects)
     subject = subjects{i};
@@ -31,8 +30,6 @@ for i = 1:length(subjects)
 
     % Figure 2: normalized topographies (1x2, conditions)
     fig2 = figure('Name', ['Normalized Topographies - ' subject], 'Position', [200 200 1200 400]);
-
-
     for cond = 1:length(conditions)
         condition = conditions{cond};
         eeg_filename = [subject '_' condition '_final.set'];
@@ -60,18 +57,31 @@ for i = 1:length(subjects)
 
         TFRhann = ft_freqanalysis(cfg, data);
 
-        if cond == 1
-            all_data_cond1{i} = TFRhann;
-            RestingStateEO1_allSbjMatrix(i, 1:size(TFRhann.powspctrm, 1), 1:size(TFRhann.powspctrm, 2))= TFRhann.powspctrm;
+         % ===== Reorder FieldTrip channels to match EEGLAB order =====
+        eeg_labels = {EEG_reference.chanlocs.labels}';   % EEGLAB reference order
+        ft_labels  = TFRhann.label;           % Current FieldTrip order
 
-        else
-            all_data_cond2{i} = TFRhann;
-            RestingStateEO2_allSbjMatrix(i, 1:size(TFRhann.powspctrm, 1), 1:size(TFRhann.powspctrm, 2))= TFRhann.powspctrm;
-
+        % Find matching indices
+        [~, reorder_idx] = ismember(eeg_labels, ft_labels);
+        
+        % Safety check
+        if any(reorder_idx == 0)
+            error('Channel mismatch between EEGLAB and FieldTrip labels.');
         end
-        EO1 = all_data_cond1{i};
-        EO2 = all_data_cond2{i};
-    
+        
+        % Reorder power spectrum (chan × freq)
+        TFRhann.powspctrm = TFRhann.powspctrm(reorder_idx, :);
+        
+        % Reorder labels
+        TFRhann.label = eeg_labels(:);
+        % Extract XYZ coordinates from EEGLAB
+        X = [EEG_reference.chanlocs.X]';
+        Y = [EEG_reference.chanlocs.Y]';
+        Z = [EEG_reference.chanlocs.Z]';
+        TFRhann.elec.label   = {EEG_reference.chanlocs.labels}';
+        TFRhann.elec.chanpos = [X Y Z];
+        TFRhann.elec.elecpos = [X Y Z];
+  
         for b = 1:length(bands)
             fmin = freq_ranges(b,1);
             fmax = freq_ranges(b,2);
@@ -83,7 +93,6 @@ for i = 1:length(subjects)
             channels_band = squeeze(nanmean(bandfrac, 2));
             % Ensure row vector
 
-
             figure(fig1);
             subplot(2,4,(cond-1)*length(bands) + b);
             topoplot(channels_band, EEG.chanlocs, 'electrodes', 'on', 'gridscale', 100, 'headrad', 0.65);
@@ -94,7 +103,17 @@ for i = 1:length(subjects)
         % Compute average power across channels for each frequency bin
         mean_scalp = nanmean(TFRhann.powspctrm(:, :), 1);  % 1 x nFreqBins
         bandpow_norm = TFRhann.powspctrm(:, :) - repmat(mean_scalp, size(TFRhann.powspctrm(:, :),1), 1); % repmat crea una matrice 63x77 in cui copia su ogni canale tutti i valori delle frequenze medie
+        TFRhann_norm = TFRhann;
+        TFRhann_norm.powspctrm = bandpow_norm;
         
+        % ===== Store =====
+        if cond == 1
+            all_data_cond1_norm{i} = TFRhann_norm;
+            RestingStateEO1_allSbjMatrix(i,:,:) = TFRhann_norm.powspctrm;
+        else
+            all_data_cond2_norm{i} = TFRhann_norm;
+            RestingStateEO2_allSbjMatrix(i, :,:) = TFRhann_norm.powspctrm;
+        end
         % Optionally, divide by the mean if you want relative (% change)
         % bandpow_norm = bandpow_norm ./ repmat(mean_scalp, size(bandpow,1), 1);
         
@@ -108,10 +127,9 @@ for i = 1:length(subjects)
 
     end
 
-    %sgtitle(['Topographies - ' subject]);
-    %save_filename = fullfile(images_path, [subject '_TopographiesChannelNorm.png']);
-    %saveas(fig, save_filename);
-
-    %close(fig); 
+    sgtitle(['Topographies - ' subject]);
+    save_filename = fullfile(images_path, [subject '_TopographiesChannelNorm.png']);
+    saveas(fig, save_filename);
+    close(fig); 
 end
 
