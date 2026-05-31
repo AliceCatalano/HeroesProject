@@ -105,7 +105,7 @@ for i = 1:length(subjects)
         bandpow_norm = TFRhann.powspctrm(:, :) - repmat(mean_scalp, size(TFRhann.powspctrm(:, :),1), 1); % repmat crea una matrice 63x77 in cui copia su ogni canale tutti i valori delle frequenze medie
         TFRhann_norm = TFRhann;
         TFRhann_norm.powspctrm = bandpow_norm;
-        
+        plot(nanmean(TFRhann_norm.powspctrm))
         % ===== Store =====
         if cond == 1
             all_data_cond1_norm{i} = TFRhann_norm;

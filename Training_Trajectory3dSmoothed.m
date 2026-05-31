@@ -154,25 +154,27 @@ for j = 1:numel(subjects)
     end
 end
 
-tblTrain = table( ...
-    PL, ...
-    categorical(Subject), ...
-    categorical(Shape), ...
-    Rep, ...
-    categorical(Hand), ...
-    'VariableNames', {'PathLength','Subject','Shape','Repetition','Hand'});
+tblTrain = table(PL,categorical(Subject),categorical(Shape),Rep, categorical(Hand),'VariableNames', {'PathLength','Subject','Shape','Repetition','Hand'});
 
 save('/home/acatalano/Desktop/HeroesData/TrainingPathLength.mat','tblTrain');
 
-tblTrain = table( PL,  categorical(Subject),  categorical(Shape),  Rep, ...
-    categorical(Hand),  'VariableNames', {'PathLength','Subject','Shape','Repetition','Hand'});
+tblTrain = table( PL,  categorical(Subject),  categorical(Shape),  Rep, categorical(Hand),  'VariableNames', {'PathLength','Subject','Shape','Repetition','Hand'});
 
 lme_train = fitlme(tblTrain,  'PathLength ~ Repetition * Shape * Hand + (1|Subject)');
 anova(lme_train)
 
 lme_train_rs = fitlme(tblTrain,'PathLength ~ Repetition * Shape * Hand + (Repetition|Subject)');
 anova(lme_train_rs)
-%%
+%% Apply ANOVA and plots
+load('/home/acatalano//Desktop/HeroesData/Training/TrainingPathLength.mat')
+
+lme_train = fitlme(tblTrain,  'PathLength ~ Repetition * Shape * Hand + (1|Subject)');
+anova(lme_train)
+
+lme_train_rs = fitlme(tblTrain,'PathLength ~ Repetition * Shape * Hand + (Repetition|Subject)');
+anova(lme_train_rs)
+
+
 earlyTbl = tblTrain(tblTrain.Repetition<=3,:);
 lateTbl  = tblTrain(tblTrain.Repetition>=8,:);
 
@@ -188,7 +190,7 @@ delta = lateAvg.mean_PathLength - earlyAvg.mean_PathLength;
 
 [p,~,stats] = signrank(earlyAvg.mean_PathLength, lateAvg.mean_PathLength);
 
-%% Learning curves (mean ± SEM)
+% Learning curves (mean ± SEM)
 figure; hold on
 for sh = 1:5
     idx = tblTrain.Shape==categorical(sh) & tblTrain.Hand=='R';
@@ -199,7 +201,7 @@ xlabel('Repetition'); ylabel('Path Length (mm)');
 legend('Shape1','Shape2','Shape3','Shape4','Shape5');
 title('Training learning curves – Right hand');
 
-%% Spaghetti plots (individual learning)
+% Spaghetti plots (individual learning)
 figure; hold on
 for s = 1:15
     idx = tblTrain.Subject==categorical(s) & ...
@@ -210,7 +212,7 @@ end
 xlabel('Repetition'); ylabel('Path Length');
 title('Individual learning – Shape 3, Right hand');
 
-%% Early–late difference distribution
+% Early–late difference distribution
 delta = late - early;
 
 figure;

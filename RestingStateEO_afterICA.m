@@ -36,7 +36,7 @@ if ~validSpectrum
 end
 
 % Load full dataset with all channels
-EEG_full = pop_loadset('filename', [subject, '_EO_downS_filt.set'], 'filepath', datasetPath);
+EEG_full = pop_loadset('filename', 'LV04_downS_filt.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV04');
 eeglab redraw;
 % Interpolate
 channelsToInterpolate = input('Enter channels to interpolate (e.g., [1 2 5]): ');
@@ -81,25 +81,25 @@ EEG2 = pop_saveset( EEG2, 'filename', [subject, '_EO2_final.set'], 'filepath', d
 
 
 %%
-subject = input('Enter the subject name (e.g., LV#): ', 's');
-
-baseFolderPath = '/home/acatalano/Desktop/HeroesData';
-datasetPath = fullfile(baseFolderPath, subject, '/RestingState');
-datasetFilename1 = [subject '_EO1_final.set'];
-EEG1 = pop_loadset('filename', datasetFilename1, 'filepath', datasetPath);
-datasetFilename2 = [subject '_EO2_final.set'];
-EEG2 = pop_loadset('filename', datasetFilename2, 'filepath', datasetPath);
-
-fig1 = figure; pop_spectopo(EEG1, 1, [0 870448.0068], 'EEG', 'freq', [2 6 12 20], 'freqrange',[2 40], 'electrodes','off');
-title('EO1');set(fig1, 'PaperPositionMode', 'auto');
-fig2 = figure; pop_spectopo(EEG2, 2, [0 870448.0068], 'EEG', 'freq', [2 6 12 20], 'freqrange',[2 40], 'electrodes','off');
-title('EO2');set(fig2, 'PaperPositionMode', 'auto'); 
-  % Set PaperPositionMode property
-
-saveas(fig1, fullfile(datasetPath, [subject '_EO1_finalSpectrum.png']));
- % Set PaperPositionMode property
-
-saveas(fig2, fullfile(datasetPath, [subject '_EO2_finalSpectrum.png']));
-
+% subject = input('Enter the subject name (e.g., LV#): ', 's');
+% 
+% baseFolderPath = '/home/acatalano/Desktop/HeroesData';
+% datasetPath = fullfile(baseFolderPath, subject, '/RestingState');
+% datasetFilename1 = [subject '_EO1_final.set'];
+% EEG1 = pop_loadset('filename', datasetFilename1, 'filepath', datasetPath);
+% datasetFilename2 = [subject '_EO2_final.set'];
+% EEG2 = pop_loadset('filename', datasetFilename2, 'filepath', datasetPath);
+% 
+% fig1 = figure; pop_spectopo(EEG1, 1, [0 870448.0068], 'EEG', 'freq', [2 6 12 20], 'freqrange',[2 40], 'electrodes','off');
+% title('EO1');set(fig1, 'PaperPositionMode', 'auto');
+% fig2 = figure; pop_spectopo(EEG2, 2, [0 870448.0068], 'EEG', 'freq', [2 6 12 20], 'freqrange',[2 40], 'electrodes','off');
+% title('EO2');set(fig2, 'PaperPositionMode', 'auto'); 
+%   % Set PaperPositionMode property
+% 
+% saveas(fig1, fullfile(datasetPath, [subject '_EO1_finalSpectrum.png']));
+%  % Set PaperPositionMode property
+% 
+% saveas(fig2, fullfile(datasetPath, [subject '_EO2_finalSpectrum.png']));
+% 
 %fprintf('Process completed and data saved.\n');
 %fprintf('Process completed and data saved.\n');

@@ -1,6 +1,6 @@
 clear; clc; close all;
  
-load('/home/acatalano/Desktop/HeroesData/PathlengthMatrix_subjXrep.mat');
+load('/home/acatalano/Desktop/HeroesData/Elastici/PathlengthMatrix_subjXrep.mat');
 
 %calcolo limiti per togliere outliers
 valid_pl = PathLengthMatrix(:);
@@ -64,8 +64,7 @@ h_s5_a2_l = lillietest(S5_A2_L_means) ;
 
 [p_S1_L,~] = signrank(S1_A1_L_means, S1_A2_L_means); % p 0.19
 [p_S5_L,~] = signrank(S5_A1_L_means, S5_A2_L_means); % p0.0019
-%% Linear mixed-effects model
-
+%% Linear mixed-effects model CONFIGURATION, ALREADY SAVED
 PL        = [];
 Subject   = [];
 Acq       = {};
@@ -109,10 +108,11 @@ for s = 1:17
 end
 
 % Build table
-tbl = table(  PL,  categorical(Subject), categorical(Acq),  categorical(Hand),  categorical(Shape), ...
-    'VariableNames', {'PathLength','Subject','Acquisition','Hand','Shape'});
+tbl = table(  PL,  categorical(Subject), categorical(Acq),  categorical(Hand),  categorical(Shape), 'VariableNames', {'PathLength','Subject','Acquisition','Hand','Shape'});
+%save('/home/acatalano/Desktop/HeroesData/Elastici/TE_PathLength.mat','tbl');
 
-% Remove NaNs (after outlier rejection)
+%% Remove NaNs (after outlier rejection)
+load('/home/acatalano/Desktop/HeroesData/Elastici/TE_PathLength.mat');
 tbl = tbl(~isnan(tbl.PathLength), :);
 lme = fitlme(tbl,'PathLength ~ Acquisition * Hand * Shape + (1|Subject)');
 anova(lme)  %ANOVA marginal tests” for fitlme are Wald F-tests on fixed effects,
@@ -179,7 +179,6 @@ xlabel('Shape');
 ylabel('Path length [mm]');
 set(gca,'LineWidth',1.5,'FontSize',14);
 box off;
-
 
 %%
 % Configuration
@@ -351,8 +350,7 @@ end
 % 19 → Shape5Acq2_R
 % 20 → Shape5Acq2_L
 %% Plotting -Paired scatter plots (within-subject change)
-% confronto tra prima e ultima shape di ogni soggetto e la pathlength dell
-% due mani.
+% confronto tra prima e ultima shape di ogni soggetto e la pathlength delle due mani.
 x_R= PathLengthMatrix(:,1);   % Shape1Acq1_R
 y_R = PathLengthMatrix(:,9);   % Shape5Acq1_R
 x_R2= PathLengthMatrix(:,11);   % Shape1Acq2_R

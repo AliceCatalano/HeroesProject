@@ -1,11 +1,11 @@
 %code to run after ICA
-addpath 'C:\Users\Alice Catalano\Desktop\Behavioural-and-EEG\eeglab2024.0'
+addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 [ALLEEG, EEG, CURRENTSET, ALLCOM] = eeglab;
 
 % Load initial dataset
 subject = input('Enter the subject name (e.g., LV#): ', 's');
-datasetFilename = input('Enter the dataset filename (e.g., LV#_ICA.set): ', 's');
-datasetPath = ['home/acatalano/Desktop/HeroesData/LV', subject];
+datasetFilename = ['LV' subject '_ICA.set'];
+datasetPath = ['/home/acatalano/Desktop/HeroesData/LV', subject];
 EEG = pop_loadset('filename', datasetFilename, 'filepath', datasetPath);
 %EEG = pop_loadset('filename', '04_ICA.set', 'filepath', 'C:\Users\pesci\Desktop\EEGset');
 
@@ -33,7 +33,7 @@ end
 
 % Load full dataset with all channels
 %fullDatasetPath = input('Enter the  dataset path : ', 's');
-EEG_full = pop_loadset('filename', ['LV', subject, '_rejComp.set'], 'filepath', datasetPath);
+EEG_full = pop_loadset('filename', 'LV04.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV04/');
 eeglab redraw;
 % Interpolate
 channelsToInterpolate = input('Enter channels to interpolate (e.g., [1 2 5]): ');

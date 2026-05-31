@@ -1,571 +1,355 @@
-% =========================================================================
-%  Test_movementOnSet_v3.m
-%
-%  Requires:  MoCap_helpers.m  (same folder or on MATLAB path)
-%
-%  FILE STRUCTURE:
-%    basePath/
-%      <subject>/
-%        Elastici/
-%          <subject>_TE1_final.set    ← Acquisition 1 EEG
-%          <subject>_TE2_final.set    ← Acquisition 2 EEG
-%        TestMocapData/
-%          Shape<N>Acq<M>.txt         ← N = 1..5, M = 1..2
-%
-%  MAPPING:
-%    TE1 file → 5 Ts events → Shape1Acq1 … Shape5Acq1  (sequential)
-%    TE2 file → 5 Ts events → Shape1Acq2 … Shape5Acq2  (sequential)
-%
-%  WORKFLOW:
-%    1. For each subject: loop over Acq1 then Acq2
-%       → load correct EEG file, find 5 Ts events, detect MoCap onset
-%    2. Combine results across both acquisitions → single trialResults table
-%    3. Summary bar chart
-%    4. Interactive review loop (rotate3d + manual correction)
-% =========================================================================
+clear; clc; close all;
 
-clear; clc;
-
-% ---- Add helpers folder to path -----------------------------------------
-% All mocap_* functions live in the MoCap_helpers subfolder.
 addpath(fullfile(fileparts(mfilename('fullpath')), 'MoCap_helpers'));
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 eeglab;
 
-% =========================================================================
-%  PARAMETERS
-% =========================================================================
-basePath          = '/home/acatalano/Desktop/HeroesData';
-%subjects          = {'LV18'};
+%% PARAMETERS
+
+basePath = '/home/acatalano/Desktop/HeroesData';
+%LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV10', 'LV11',
+subjects =  {'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'};
+
+
 TEST_MOCAP_SUBDIR = 'MocapData';
-EEG_SUBDIR        = 'Elastici';        % subfolder containing TE1/TE2 sets
-EEG_TAG           = 'TE';              % filename tag: <subject>_TE<acq>_final.set
-AcqSets           = [1, 2];
-numShapes         = 5;                 % shapes per acquisition = Ts events per file
+EEG_SUBDIR        = 'Elastici';
+EEG_TAG           = 'TE';
 
-% ---- Load MoCap-EEG offset matrices -------------------------------------
-% These matrices store the time difference: MoCap_duration - EEG_duration
-% This tells us how much earlier the MoCap started relative to Ts.
-% offset[shape, subject] = time from mocap t=0 to Ts firing
-load(fullfile(basePath, 'Elastici/TE1_MOCAP_durations_matrix.mat'), 'durations_matrix_TE1Mocap');
-load(fullfile(basePath, 'Elastici/TE2_MOCAP_durations_matrix.mat'), 'durations_matrix_TE2_Mocap');
-load(fullfile(basePath, 'Elastici/TE1_durations_matrix.mat'), 'durations_matrix_TE1');
-load(fullfile(basePath, 'Elastici/TE2_durations_matrix.mat'), 'durations_matrix_TE2');
+AcqSets   = [1 2];
+numShapes = 5;
 
-% Compute offset matrices: mocap_start_to_Ts[shape, subject]
-offset_TE1 = durations_matrix_TE1Mocap - durations_matrix_TE1;  % (5 x nSubjects)
-offset_TE2 = durations_matrix_TE2_Mocap - durations_matrix_TE2;
-
-% Map subject names to column indices in the matrices
-% (Adjust this mapping if your matrices use a different subject order)
-subjects = {'LV04','LV05','LV06','LV07','LV08','LV09','LV10','LV11', 'LV12','LV13','LV14','LV15','LV16','LV17','LV18','LV20'};
-
-BASELINE_SEC     = 0.5;   % baseline BEFORE Ts (within the mocap pre-buffer)
-MAX_SEARCH_SEC   = 10.0;   % search window AFTER Ts
-SPEED_NSIGMA     = 4.0;
+BASELINE_SEC     = 0.5;
+MAX_SEARCH_SEC   = 10;
+SPEED_NSIGMA     = 4;
 MIN_SUSTAIN      = 3;
 MOCAP_HZ_DEFAULT = 60;
 
-%% =========================================================================
-%  MAIN LOOP — subjects
-% =========================================================================
+%% LOAD OFFSET MATRICES
+
+load(fullfile(basePath,'Elastici/TE1_MOCAP_durations_matrix.mat'),'durations_matrix_TE1Mocap');
+load(fullfile(basePath,'Elastici/TE2_MOCAP_durations_matrix.mat'),'durations_matrix_TE2_Mocap');
+load(fullfile(basePath,'Elastici/TE1_durations_matrix.mat'),'durations_matrix_TE1');
+load(fullfile(basePath,'Elastici/TE2_durations_matrix.mat'),'durations_matrix_TE2');
+
+offset_TE1 = durations_matrix_TE1Mocap - durations_matrix_TE1;
+offset_TE2 = durations_matrix_TE2_Mocap - durations_matrix_TE2;
+
+%% SUBJECT LOOP
+
 for j = 1:numel(subjects)
 
-    subject     = subjects{j};
-    eegFilePath = fullfile(basePath, subject, EEG_SUBDIR);
+    subject = subjects{j};
+    eegFilePath = fullfile(basePath,subject,EEG_SUBDIR);
 
-    % Pre-allocate combined results for all acquisitions
-    nTotal       = numShapes * numel(AcqSets);
-    trialResults = table( ...
-        zeros(nTotal,1), zeros(nTotal,1), ...
-        NaN(nTotal,1),   NaN(nTotal,1), ...
-        NaN(nTotal,1),   strings(nTotal,1), ...
-        false(nTotal,1), ...
-        'VariableNames', {'Shape', 'Acq', ...
-                          'Ts_latency_samples', 'Ts_latency_sec', ...
-                          'MvOn_delay_sec', 'WhichHand', 'DetectionFailed'});
+    nTotal = numShapes*numel(AcqSets);
 
-    % Store loaded EEG objects so the review loop can access them for saving
-    EEG_byAcq = cell(1, numel(AcqSets));
+    trialResults = table(zeros(nTotal,1),zeros(nTotal,1),NaN(nTotal,1),NaN(nTotal,1),NaN(nTotal,1),strings(nTotal,1),false(nTotal,1), ...
+        'VariableNames',{'Shape','Acq','Ts_latency_samples','Ts_latency_sec','MvOn_delay_sec','WhichHand','DetectionFailed'});
 
-    % =====================================================================
-    %  ACQUISITION LOOP — one EEG file per acquisition
-    % =====================================================================
+    EEG_byAcq = cell(1,numel(AcqSets));
+
+    %% ACQUISITION LOOP
+
     for ai = 1:numel(AcqSets)
 
-        acq        = AcqSets(ai);
-        eegFilename = sprintf('%s_%s%d_final.set', subject, EEG_TAG, acq);
+        acq = AcqSets(ai);
 
-        fprintf('\n[%s] Loading %s\n', subject, eegFilename);
-        EEG = pop_loadset('filename', eegFilename, 'filepath', eegFilePath);
-        [ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, 0);
-        EEG_byAcq{ai} = EEG;
+        fprintf('\n[%s] Loading acquisition %d\n',subject,acq)
 
-        TsIdx = find(strcmp({EEG.event.code}, 'Ts'));
-        fprintf('  Found %d Ts events (expected %d)\n', numel(TsIdx), numShapes);
+        if strcmp(subject,'LV06')
+            eegFilename = sprintf('%s_%s%d_final_syntheticTs.set',subject,EEG_TAG,acq);
+            EEG = pop_loadset('filename',eegFilename,'filepath',eegFilePath);
+            EEG_byAcq{ai} = EEG;
 
-        if numel(TsIdx) ~= numShapes
-            warning('[%s] Acq%d: expected %d Ts events, found %d. Skipping acquisition.', ...
-                subject, acq, numShapes, numel(TsIdx));
-            % Mark all trials for this acq as failed
-            rows = (ai-1)*numShapes + (1:numShapes);
-            trialResults.Shape(rows)           = (1:numShapes)';
-            trialResults.Acq(rows)             = acq;
-            trialResults.DetectionFailed(rows) = true;
-            continue;
+            % FIND Ts EVENTS
+            TsIdx = find(strcmp({EEG.event.type},'Ts_synthetic'));
+
+        else
+            eegFilename = sprintf('%s_%s%d_final.set',subject,EEG_TAG,acq);
+            EEG = pop_loadset('filename',eegFilename,'filepath',eegFilePath);
+            EEG_byAcq{ai} = EEG;
+            TsIdx = find(strcmp({EEG.event.code},'Ts'));
         end
 
-        % ------------------------------------------------------------------
-        %  TRIAL LOOP — 5 shapes within this acquisition
-        % ------------------------------------------------------------------
-        for si = 1:numShapes
 
-            shape  = si;
-            rowIdx = (ai-1)*numShapes + si;   % row in combined trialResults
 
-            trialResults.Shape(rowIdx) = shape;
-            trialResults.Acq(rowIdx)   = acq;
+        % LV06 special case
+        if strcmp(subject,'LV06') && acq==2 && numel(TsIdx)>numShapes
+            TsIdx = TsIdx(end-numShapes+1:end);
+        end
+
+        fprintf('Using %d Ts events\n',numel(TsIdx))
+
+        if numel(TsIdx)~=numShapes
+            warning('Incorrect number of Ts events, skipping acquisition')
+            continue
+        end
+
+        % TRIAL LOOP
+
+        for si=1:numShapes
+
+            shape = si;
+            rowIdx = (ai-1)*numShapes + si;
+
+            trialResults.Shape(rowIdx)=shape;
+            trialResults.Acq(rowIdx)=acq;
 
             tsLat = EEG.event(TsIdx(si)).latency;
-            trialResults.Ts_latency_samples(rowIdx) = tsLat;
-            trialResults.Ts_latency_sec(rowIdx)     = (tsLat - 1) / EEG.srate;
 
-            % --- Get mocap-to-Ts offset for this subject and shape --------
-            subjIdx = find(strcmp(subjects, subject));
-            if isempty(subjIdx)
-                warning('  Subject %s not found in offset matrix. Using offset=0.', subject);
-                ts_offset = 0;
+            trialResults.Ts_latency_samples(rowIdx)=tsLat;
+            trialResults.Ts_latency_sec(rowIdx)=(tsLat-1)/EEG.srate;
+
+            % OFFSET
+
+            subjIdx = find(strcmp(subjects,subject));
+
+            if acq==1
+                ts_offset = offset_TE1(shape,subjIdx);
             else
-                if acq == 1
-                    ts_offset = offset_TE1(shape, subjIdx);
-                else
-                    ts_offset = offset_TE2(shape, subjIdx);
-                end
-                if isnan(ts_offset)
-                    warning('  No offset data for %s Shape%d Acq%d. Using offset=0.', ...
-                        subject, shape, acq);
-                    ts_offset = 0;
-                end
+                ts_offset = offset_TE2(shape,subjIdx);
             end
 
-            fprintf('  [S%d A%d] Mocap starts %.3f s before Ts\n', shape, acq, ts_offset);
+            if isnan(ts_offset)
+                ts_offset = 0;
+            end
 
-            % --- Load MoCap file -----------------------------------------
-            mocapFile = fullfile(basePath, subject, TEST_MOCAP_SUBDIR, ...
-                sprintf('Shape%dAcq%d.txt', shape, acq));
+            % LOAD MOCAP
+
+            mocapFile = fullfile(basePath,subject,TEST_MOCAP_SUBDIR,sprintf('Shape%dAcq%d.txt',shape,acq));
 
             if ~isfile(mocapFile)
-                warning('  Missing: %s', mocapFile);
-                trialResults.DetectionFailed(rowIdx) = true;
-                continue;
+                trialResults.DetectionFailed(rowIdx)=true;
+                continue
             end
 
-            data    = readtable(mocapFile);
-            timeVec = mocap_getTimeVec(data, MOCAP_HZ_DEFAULT);
-            nSamp   = height(data);
+            data = readtable(mocapFile);
 
-            R = [data.rightH_Pos_X, data.rightH_Pos_Y, data.rightH_Pos_Z];
-            L = [data.leftH_Pos_X,  data.leftH_Pos_Y,  data.leftH_Pos_Z];
+            timeVec = mocap_getTimeVec(data,MOCAP_HZ_DEFAULT);
 
-            % --- 3D speed ------------------------------------------------
+            R=[data.rightH_Pos_X data.rightH_Pos_Y data.rightH_Pos_Z];
+            L=[data.leftH_Pos_X  data.leftH_Pos_Y  data.leftH_Pos_Z];
+
+            % SPEED
+
             dt = diff(timeVec);
-            dt(dt <= 0) = median(dt(dt > 0));
-            speed_R = [0; vecnorm(diff(R), 2, 2) ./ dt];
-            speed_L = [0; vecnorm(diff(L), 2, 2) ./ dt];
+            dt(dt<=0)=median(dt(dt>0));
 
-            % --- Windows relative to Ts ----------------------------------
-            % Baseline: BEFORE Ts (within the pre-buffer)
-            % Search: AFTER Ts
-            baseStart = find(timeVec >= ts_offset - BASELINE_SEC, 1);
-            baseEnd   = find(timeVec >= ts_offset, 1);
-            searchEnd = find(timeVec <= ts_offset + MAX_SEARCH_SEC, 1, 'last');
+            speed_R=[0;vecnorm(diff(R),2,2)./dt];
+            speed_L=[0;vecnorm(diff(L),2,2)./dt];
 
-            if isempty(baseStart), baseStart = 1;                end
-            if isempty(baseEnd),   baseEnd   = baseStart + 1;    end
-            if isempty(searchEnd), searchEnd = nSamp;            end
+            baseStart = find(timeVec>=ts_offset-BASELINE_SEC,1);
+            baseEnd   = find(timeVec>=ts_offset,1);
+            searchEnd = find(timeVec<=ts_offset+MAX_SEARCH_SEC,1,'last');
 
-            thr_R = mean(speed_R(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_R(baseStart:baseEnd));
-            thr_L = mean(speed_L(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_L(baseStart:baseEnd));
+            if isempty(baseStart),baseStart=1;end
+            if isempty(baseEnd),baseEnd=baseStart+1;end
+            if isempty(searchEnd),searchEnd=length(timeVec);end
 
-            % --- Detect --------------------------------------------------
-            [onsetTime_R_abs, ~] = mocap_detectOnset(speed_R, timeVec, thr_R, baseEnd, searchEnd, MIN_SUSTAIN);
-            [onsetTime_L_abs, ~] = mocap_detectOnset(speed_L, timeVec, thr_L, baseEnd, searchEnd, MIN_SUSTAIN);
+            thr_R = mean(speed_R(baseStart:baseEnd)) + SPEED_NSIGMA*std(speed_R(baseStart:baseEnd));
+            thr_L = mean(speed_L(baseStart:baseEnd)) + SPEED_NSIGMA*std(speed_L(baseStart:baseEnd));
 
-            % Convert absolute mocap times to delays relative to Ts
+            % DETECT MOVEMENT
+
+            [onsetTime_R_abs,~]=mocap_detectOnset(speed_R,timeVec,thr_R,baseEnd,searchEnd,MIN_SUSTAIN);
+            [onsetTime_L_abs,~]=mocap_detectOnset(speed_L,timeVec,thr_L,baseEnd,searchEnd,MIN_SUSTAIN);
+
             if ~isnan(onsetTime_R_abs)
                 onsetTime_R = onsetTime_R_abs - ts_offset;
             else
                 onsetTime_R = NaN;
             end
+
             if ~isnan(onsetTime_L_abs)
                 onsetTime_L = onsetTime_L_abs - ts_offset;
             else
                 onsetTime_L = NaN;
             end
 
-            [onsetTime, whichHand] = mocap_pickFirstHand(onsetTime_R, onsetTime_L);
+            [onsetTime,whichHand] = mocap_pickFirstHand(onsetTime_R,onsetTime_L);
 
-            if ~isnan(onsetTime)
-                trialResults.MvOn_delay_sec(rowIdx) = onsetTime;
-                trialResults.WhichHand(rowIdx)      = whichHand;
-                fprintf('  ✔ S%d A%d: %s hand at %.3f s after Ts (mocap t=%.3f s)\n', ...
-                    shape, acq, whichHand, onsetTime, onsetTime + ts_offset);
+            if isnan(onsetTime)
+                trialResults.DetectionFailed(rowIdx)=true;
+                continue
+            end
+
+            trialResults.MvOn_delay_sec(rowIdx)=onsetTime;
+            trialResults.WhichHand(rowIdx)=whichHand;
+
+            fprintf('S%d A%d: %s hand %.3f s\n',shape,acq,whichHand,onsetTime)
+
+            % PLOT TRAJECTORY AND DETECTED ONSET
+
+            figure('Name',sprintf('%s Shape%d Acq%d',subject,shape,acq))
+
+            subplot(1,2,1)
+            plot3(R(:,1),R(:,2),R(:,3),'r')
+            hold on
+            plot3(L(:,1),L(:,2),L(:,3),'b')
+
+            % Ts marker
+            ts_time_mocap = ts_offset;
+            tsIdx_mocap = find(timeVec>=ts_time_mocap,1);
+            plot3(R(tsIdx_mocap,1),R(tsIdx_mocap,2),R(tsIdx_mocap,3),'ko','MarkerSize',10,'LineWidth',2)
+
+            % movement onset marker
+            mvIdx = find(timeVec >= ts_offset + onsetTime,1);
+
+            if strcmp(whichHand,'Right')
+                plot3(R(mvIdx,1),R(mvIdx,2),R(mvIdx,3),'go','MarkerSize',10,'LineWidth',2)
             else
-                trialResults.DetectionFailed(rowIdx) = true;
-                warning('  ✘ S%d A%d: no onset within %.1f s after Ts', ...
-                    shape, acq, MAX_SEARCH_SEC);
+                plot3(L(mvIdx,1),L(mvIdx,2),L(mvIdx,3),'go','MarkerSize',10,'LineWidth',2)
             end
 
-            % =============================================================
-            %  INSERT MvOn INTO EEG  (uncomment when validated)
-            %  Note: EEG_byAcq{ai} is updated; save happens after review loop
-            % =============================================================
-            if ~isnan(onsetTime)
-                newEv          = EEG_byAcq{ai}.event(TsIdx(si));
-                newEv.type     = 'MvOn';
-                newEv.code     = 'MvOn';
-                newEv.latency  = tsLat + onsetTime * EEG_byAcq{ai}.srate;
-                newEv.duration = 0;
-                if isfield(newEv, 'urevent')
-                    newEv.urevent = length(EEG_byAcq{ai}.urevent) + 1;
-                end
-                EEG_byAcq{ai}.event(end+1) = newEv; %#ok<AGROW>
-                EEG_byAcq{ai} = pop_saveset( EEG_byAcq{ai}, 'filename', [subject,'_TE' AcqSets '_MovOnSet.set'], 'filepath', eegFilePath);
+            grid on
+            xlabel('X'); ylabel('Y'); zlabel('Z')
+            legend('Right hand','Left hand','Ts','MvOn')
 
-            end
+            title('3D trajectory')
 
-        end  % shape loop
+            % SPEED PLOT
 
-    end  % acquisition loop
+            subplot(1,2,2)
 
-    % ---- Console summary + combined plot --------------------------------
-    fprintf('\n--- Combined Results [%s] ---\n', subject);
-    disp(trialResults);
-    nOk = sum(~trialResults.DetectionFailed);
-    fprintf('Detection rate: %d/%d (%.0f%%)\n\n', nOk, nTotal, 100*nOk/nTotal);
+            plot(timeVec,speed_R,'r')
+            hold on
+            plot(timeVec,speed_L,'b')
 
-    mocap_delaySummary(trialResults, subject, 'Test', 'Shape', 'Acq');
+            yline(thr_R,'r--')
+            yline(thr_L,'b--')
 
-    % =====================================================================
-    %  INTERACTIVE REVIEW LOOP
-    %  Rotate the 3D plot freely, then press Enter to open correction dialog.
-    %  Type Shape = 0 to exit.
-    % =====================================================================
-    fprintf('\n=== Interactive Review (Test) ===\n');
-    fprintf('  Tip: rotate the 3D plot with the mouse before correcting.\n');
-    fprintf('  Type Shape = 0 to finish.\n\n');
+            xline(ts_offset,'k','Ts')
+            xline(ts_offset+onsetTime,'g','MvOn')
 
-    % while true
-    % 
-    %     shapeToPlot = input('Shape to review (0 = done): ');
-    %     if shapeToPlot == 0, break; end
-    %     acqToPlot = input('Acquisition (1 or 2): ');
-    % 
-    %     % Get offset for this subject/shape/acq
-    %     subjIdx = find(strcmp(subjects, subject));
-    %     if isempty(subjIdx)
-    %         ts_offset_plot = 0;
-    %     else
-    %         if acqToPlot == 1
-    %             ts_offset_plot = offset_TE1(shapeToPlot, subjIdx);
-    %         else
-    %             ts_offset_plot = offset_TE2(shapeToPlot, subjIdx);
-    %         end
-    %         if isnan(ts_offset_plot), ts_offset_plot = 0; end
-    %     end
-    % 
-    %     mocapFile = fullfile(basePath, subject, TEST_MOCAP_SUBDIR, ...
-    %         sprintf('Shape%dAcq%d.txt', shapeToPlot, acqToPlot));
-    % 
-    %     if ~isfile(mocapFile)
-    %         fprintf('  File not found: %s\n', mocapFile);
-    %         continue;
-    %     end
-    % 
-    %     % Recompute for display
-    %     data    = readtable(mocapFile);
-    %     timeVec = mocap_getTimeVec(data, MOCAP_HZ_DEFAULT);
-    %     nSamp   = height(data);
-    % 
-    %     R = [data.rightH_Pos_X, data.rightH_Pos_Y, data.rightH_Pos_Z];
-    %     L = [data.leftH_Pos_X,  data.leftH_Pos_Y,  data.leftH_Pos_Z];
-    % 
-    %     dt = diff(timeVec);
-    %     dt(dt <= 0) = median(dt(dt > 0));
-    %     speed_R = [0; vecnorm(diff(R), 2, 2) ./ dt];
-    %     speed_L = [0; vecnorm(diff(L), 2, 2) ./ dt];
-    % 
-    %     baseStart = find(timeVec >= ts_offset_plot - BASELINE_SEC, 1);
-    %     baseEnd   = find(timeVec >= ts_offset_plot, 1);
-    %     searchEnd = find(timeVec <= ts_offset_plot + MAX_SEARCH_SEC, 1, 'last');
-    %     if isempty(baseStart), baseStart = 1;             end
-    %     if isempty(baseEnd),   baseEnd   = baseStart + 1; end
-    %     if isempty(searchEnd), searchEnd = nSamp;         end
-    % 
-    %     thr_R = mean(speed_R(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_R(baseStart:baseEnd));
-    %     thr_L = mean(speed_L(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_L(baseStart:baseEnd));
-    % 
-    %     [onsetTime_R_abs, onsetIdx_R] = mocap_detectOnset(speed_R, timeVec, thr_R, baseEnd, searchEnd, MIN_SUSTAIN);
-    %     [onsetTime_L_abs, onsetIdx_L] = mocap_detectOnset(speed_L, timeVec, thr_L, baseEnd, searchEnd, MIN_SUSTAIN);
-    % 
-    %     % Convert to delays relative to Ts
-    %     if ~isnan(onsetTime_R_abs)
-    %         onsetTime_R = onsetTime_R_abs - ts_offset_plot;
-    %     else
-    %         onsetTime_R = NaN;
-    %     end
-    %     if ~isnan(onsetTime_L_abs)
-    %         onsetTime_L = onsetTime_L_abs - ts_offset_plot;
-    %     else
-    %         onsetTime_L = NaN;
-    %     end
-    % 
-    %     label = sprintf('Test  Shape%d  Acq%d  (Ts at mocap t=%.3fs)', ...
-    %         shapeToPlot, acqToPlot, ts_offset_plot);
-    %     fig3d = mocap_plot3D(R, L, timeVec, onsetIdx_R, onsetIdx_L, ...
-    %         onsetTime_R, onsetTime_L, ts_offset_plot, label);
-    % 
-    %     fprintf('  Auto onset → R: ');
-    %     if ~isnan(onsetTime_R), fprintf('%.3f s', onsetTime_R); else, fprintf('not detected'); end
-    %     fprintf('   L: ');
-    %     if ~isnan(onsetTime_L), fprintf('%.3f s', onsetTime_L); else, fprintf('not detected'); end
-    %     fprintf('\n  Rotate the 3D plot, then press Enter to open correction dialog...\n');
-    %     pause;
+            xlabel('Time (s)')
+            ylabel('Speed')
+            legend('Right speed','Left speed')
 
-        % corrected = mocap_correctionDialog(timeVec, R, L, fig3d);
-        % 
-        % % Update trialResults (and EEG_byAcq if insertion is active)
-        % rowMask = trialResults.Shape == shapeToPlot & trialResults.Acq == acqToPlot;
-        % if ~isnan(corrected.R_time) || ~isnan(corrected.L_time)
-        %     newRt = corrected.R_time; if isnan(newRt), newRt = onsetTime_R; end
-        %     newLt = corrected.L_time; if isnan(newLt), newLt = onsetTime_L; end
-        %     [newOnset, newHand] = mocap_pickFirstHand(newRt, newLt);
-        % 
-        %     trialResults.MvOn_delay_sec(rowMask) = newOnset;
-        %     trialResults.WhichHand(rowMask)      = newHand;
-        %     trialResults.DetectionFailed(rowMask) = false;
-        %     fprintf('  ✔ Updated: Shape%d Acq%d → %.3f s (%s)\n', ...
-        %         shapeToPlot, acqToPlot, newOnset, newHand);
-        % else
-        %     fprintf('  No correction applied.\n');
-        % end
-        % 
-        % fprintf('\n');
+            title('Velocity and detection threshold')
+            grid on
 
-    %end  % review loop
+            drawnow
+            % INSERT EVENT
 
-    % Save combined table to workspace
-    assignin('base', 'trialResults_test', trialResults);
-    fprintf('[%s] trialResults_test saved to workspace.\n', subject);
+            newEv = EEG_byAcq{ai}.event(TsIdx(si));
 
-    % =====================================================================
-    %  SORT + SAVE EACH EEG FILE  (uncomment with insertion block above)
-    % =====================================================================
-    % for ai = 1:numel(AcqSets)
-    %     acq    = AcqSets(ai);
-    %     EEGout = EEG_byAcq{ai};
-    %     [~, sortIdx]    = sort([EEGout.event.latency]);
-    %     EEGout.event    = EEGout.event(sortIdx);
-    %     EEGout          = eeg_checkset(EEGout);
-    %     saveName        = sprintf('%s_%s%d_MvOn.set', subject, EEG_TAG, acq);
-    %     pop_saveset(EEGout, 'filename', saveName, 'filepath', eegFilePath);
-    %     fprintf('Saved: %s\n', saveName);
-    % end
+            newEv.type='MvOn';
+            newEv.code='MvOn';
+            newEv.latency = tsLat + onsetTime*EEG.srate;
+            newEv.duration = 0;
 
-end  % subject loop
-
-%%
-shapeToPlot = input('Shape to review (0 = done): ');
-acqToPlot = input('Acquisition (1 or 2): ');
-
-% Get offset for this subject/shape/acq
-subjIdx = find(strcmp(subjects, subject));
-if isempty(subjIdx)
-    ts_offset_plot = 0;
-else
-    if acqToPlot == 1
-        ts_offset_plot = offset_TE1(shapeToPlot, subjIdx);
-    else
-        ts_offset_plot = offset_TE2(shapeToPlot, subjIdx);
-    end
-    if isnan(ts_offset_plot), ts_offset_plot = 0; end
-end
-
-mocapFile = fullfile(basePath, subject, TEST_MOCAP_SUBDIR,sprintf('Shape%dAcq%d.txt', shapeToPlot, acqToPlot));
-
-if ~isfile(mocapFile)
-    fprintf('  File not found: %s\n', mocapFile);
-
-end
-
-% Recompute for display
-data    = readtable(mocapFile);
-timeVec = mocap_getTimeVec(data, MOCAP_HZ_DEFAULT);
-nSamp   = height(data);
-
-R = [data.rightH_Pos_X, data.rightH_Pos_Y, data.rightH_Pos_Z];
-L = [data.leftH_Pos_X,  data.leftH_Pos_Y,  data.leftH_Pos_Z];
-
-dt = diff(timeVec);
-dt(dt <= 0) = median(dt(dt > 0));
-speed_R = [0; vecnorm(diff(R), 2, 2) ./ dt];
-speed_L = [0; vecnorm(diff(L), 2, 2) ./ dt];
-
-baseStart = find(timeVec >= ts_offset_plot - BASELINE_SEC, 1);
-baseEnd   = find(timeVec >= ts_offset_plot, 1);
-searchEnd = find(timeVec <= ts_offset_plot + 6, 1, 'last');
-if isempty(baseStart), baseStart = 1;             end
-if isempty(baseEnd),   baseEnd   = baseStart + 1; end
-if isempty(searchEnd), searchEnd = nSamp;         end
-
-thr_R = mean(speed_R(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_R(baseStart:baseEnd));
-thr_L = mean(speed_L(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_L(baseStart:baseEnd));
-
-[onsetTime_R_abs, onsetIdx_R] = mocap_detectOnset(speed_R, timeVec, thr_R, baseEnd, searchEnd, MIN_SUSTAIN);
-[onsetTime_L_abs, onsetIdx_L] = mocap_detectOnset(speed_L, timeVec, thr_L, baseEnd, searchEnd, MIN_SUSTAIN);
-
-% Convert to delays relative to Ts
-if ~isnan(onsetTime_R_abs)
-    onsetTime_R = onsetTime_R_abs - ts_offset_plot;
-else
-    onsetTime_R = NaN;
-end
-if ~isnan(onsetTime_L_abs)
-    onsetTime_L = onsetTime_L_abs - ts_offset_plot;
-else
-    onsetTime_L = NaN;
-end
-
-label = sprintf('Test  Shape%d  Acq%d  (Ts at mocap t=%.3fs)', ...
-    shapeToPlot, acqToPlot, ts_offset_plot);
-fig3d = mocap_plot3D(R, L, timeVec, onsetIdx_R, onsetIdx_L, ...
-    onsetTime_R, onsetTime_L, ts_offset_plot, label);
-
-fprintf('  Auto onset → R: ');
-if ~isnan(onsetTime_R), fprintf('%.3f s', onsetTime_R); else, fprintf('not detected'); end
-fprintf('   L: ');
-if ~isnan(onsetTime_L), fprintf('%.3f s', onsetTime_L); else, fprintf('not detected'); end
-fprintf('\n  Rotate the 3D plot, then press Enter to open correction dialog...\n');
-pause;
-
-corrected = mocap_correctionDialog(timeVec, R, L, fig3d);
-
-% Update trialResults (and EEG_byAcq if insertion is active)
-rowMask = trialResults.Shape == shapeToPlot & trialResults.Acq == acqToPlot;
-if ~isnan(corrected.R_time) || ~isnan(corrected.L_time)
-    newRt = corrected.R_time; if isnan(newRt), newRt = onsetTime_R; end
-    newLt = corrected.L_time; if isnan(newLt), newLt = onsetTime_L; end
-    [newOnset, newHand] = mocap_pickFirstHand(newRt, newLt);
-
-    trialResults.MvOn_delay_sec(rowMask) = newOnset;
-    trialResults.WhichHand(rowMask)      = newHand;
-    trialResults.DetectionFailed(rowMask) = false;
-    fprintf('  ✔ Updated: Shape%d Acq%d → %.3f s (%s)\n', ...
-        shapeToPlot, acqToPlot, newOnset, newHand);
-else
-    fprintf('  No correction applied.\n');
-end
-
-fprintf('\n');
-%%
-fprintf('\n=== Sequential 3D Review ===\n');
-fprintf('Press ENTER to move to next repetition.\n\n');
-
-for si = 1:numel(subjects)
-
-    subject = subjects{si};   % <-- THIS WAS MISSING
-    fprintf('\n===== SUBJECT %s =====\n', subject);
-
-    for ai = 1:numel(AcqSets)
-
-        acqToPlot = AcqSets(ai);
-
-        for shapeToPlot = 1:numShapes
-
-            % ---- Offset ----
-            subjIdx = find(strcmp(subjects, subject));
-            if isempty(subjIdx)
-                ts_offset_plot = 0;
-            else
-                if acqToPlot == 1
-                    ts_offset_plot = offset_TE1(shapeToPlot, subjIdx);
-                else
-                    ts_offset_plot = offset_TE2(shapeToPlot, subjIdx);
-                end
-                if isnan(ts_offset_plot), ts_offset_plot = 0; end
-            end
-
-            % ---- Load MoCap ----
-            mocapFile = fullfile(basePath, subject, TEST_MOCAP_SUBDIR, ...
-                sprintf('Shape%dAcq%d.txt', shapeToPlot, acqToPlot));
-
-            if ~isfile(mocapFile)
-                fprintf('Missing: %s\n', mocapFile);
-                continue;
-            end
-
-            data    = readtable(mocapFile);
-            timeVec = mocap_getTimeVec(data, MOCAP_HZ_DEFAULT);
-            nSamp   = height(data);
-
-            R = [data.rightH_Pos_X, data.rightH_Pos_Y, data.rightH_Pos_Z];
-            L = [data.leftH_Pos_X,  data.leftH_Pos_Y,  data.leftH_Pos_Z];
-
-            % ---- Speed ----
-            dt = diff(timeVec);
-            dt(dt <= 0) = median(dt(dt > 0));
-            speed_R = [0; vecnorm(diff(R), 2, 2) ./ dt];
-            speed_L = [0; vecnorm(diff(L), 2, 2) ./ dt];
-
-            baseStart = find(timeVec >= ts_offset_plot - BASELINE_SEC, 1);
-            baseEnd   = find(timeVec >= ts_offset_plot, 1);
-            searchEnd = find(timeVec <= ts_offset_plot + MAX_SEARCH_SEC, 1, 'last');
-
-            if isempty(baseStart), baseStart = 1; end
-            if isempty(baseEnd),   baseEnd   = baseStart + 1; end
-            if isempty(searchEnd), searchEnd = nSamp; end
-
-            thr_R = mean(speed_R(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_R(baseStart:baseEnd));
-            thr_L = mean(speed_L(baseStart:baseEnd)) + SPEED_NSIGMA * std(speed_L(baseStart:baseEnd));
-
-            [onsetTime_R_abs, onsetIdx_R] = mocap_detectOnset(speed_R, timeVec, thr_R, baseEnd, searchEnd, MIN_SUSTAIN);
-            [onsetTime_L_abs, onsetIdx_L] = mocap_detectOnset(speed_L, timeVec, thr_L, baseEnd, searchEnd, MIN_SUSTAIN);
-
-            % Convert to delay relative to Ts
-            if ~isnan(onsetTime_R_abs)
-                onsetTime_R = onsetTime_R_abs - ts_offset_plot;
-            else
-                onsetTime_R = NaN;
-            end
-
-            if ~isnan(onsetTime_L_abs)
-                onsetTime_L = onsetTime_L_abs - ts_offset_plot;
-            else
-                onsetTime_L = NaN;
-            end
-
-            % ---- Plot ----
-            label = sprintf('Subject %s  |  Shape %d  |  Acq %d  |  Ts=%.3fs', ...
-                subject, shapeToPlot, acqToPlot, min(onsetTime_R, onsetTime_L));
-
-            fig3d = mocap_plot3D(R, L, timeVec, ...
-                onsetIdx_R, onsetIdx_L, ...
-                onsetTime_R, onsetTime_L, ...
-                ts_offset_plot, label);
-
-            rotate3d on;
-            zoom on;
-            pan on;
-
-            fprintf('Viewing Shape %d Acq %d. Press ENTER...\n', shapeToPlot, acqToPlot);
-            pause;
-
-            if isvalid(fig3d)
-                close(fig3d);
-            end
+            EEG_byAcq{ai}.event(end+1)=newEv;
 
         end
     end
-end
 
-fprintf('\nFinished sequential review.\n');
+    % SORT EVENTS
+
+    for ai=1:numel(AcqSets)
+
+        EEGout = EEG_byAcq{ai};
+
+        [~,idx]=sort([EEGout.event.latency]);
+        EEGout.event=EEGout.event(idx);
+
+        EEGout=eeg_checkset(EEGout);
+
+        EEG_byAcq{ai}=EEGout;
+
+    end
+
+    % INTERACTIVE REVIEW
+
+    fprintf('\n=== Interactive Review ===\n')
+
+    while true
+
+        shapeToPlot = input('Shape (0=exit): ');
+
+        if shapeToPlot==0
+            break
+        end
+
+        acqToPlot = input('Acq: ');
+
+        rowMask = trialResults.Shape==shapeToPlot & trialResults.Acq==acqToPlot;
+
+        newOnset = input('New onset (seconds after Ts): ');
+
+        if isempty(newOnset)
+            continue
+        end
+
+        trialResults.MvOn_delay_sec(rowMask)=newOnset;
+
+        ai=find(AcqSets==acqToPlot);
+        EEGcorr=EEG_byAcq{ai};
+
+        % find Ts events correctly
+        if strcmp(subject,'LV06')
+            TsIdx = find(strcmp({EEGcorr.event.type},'Ts_synthetic'));
+        else
+            TsIdx = find(strcmp({EEGcorr.event.code},'Ts'));
+        end
+
+        if numel(TsIdx)>numShapes
+            TsIdx=TsIdx(end-numShapes+1:end);
+        end
+
+        tsLat=EEGcorr.event(TsIdx(shapeToPlot)).latency;
+
+        % REMOVE OLD MvOn
+
+        mvIdx = find(strcmp({EEGcorr.event.type},'MvOn'));
+
+        for k = mvIdx
+            if abs(EEGcorr.event(k).latency - tsLat) < EEGcorr.srate*10
+                EEGcorr.event(k) = [];
+                break
+            end
+        end
+
+        % INSERT CORRECTED EVENT
+
+        newEv = EEGcorr.event(TsIdx(shapeToPlot));
+        newEv.type = 'MvOn';
+        newEv.code = 'MvOn';
+        newEv.latency = tsLat + newOnset*EEGcorr.srate;
+        newEv.duration = 0;
+
+        EEGcorr.event(end+1) = newEv;
+
+        % SORT
+
+        [~,idx]=sort([EEGcorr.event.latency]);
+        EEGcorr.event=EEGcorr.event(idx);
+
+        EEGcorr=eeg_checkset(EEGcorr);
+
+        EEG_byAcq{ai}=EEGcorr;
+
+        fprintf('Corrected event inserted\n')
+
+    end
+
+    % SAVE DATASETS
+
+    for ai=1:numel(AcqSets)
+
+        acq=AcqSets(ai);
+
+        EEGout=EEG_byAcq{ai};
+
+        saveName=sprintf('%s_%s%d_MvOn.set',subject,EEG_TAG,acq);
+
+        pop_saveset(EEGout,'filename',saveName,'filepath',eegFilePath);
+
+        fprintf('Saved %s\n',saveName)
+
+    end
+
+    assignin('base','trialResults_test',trialResults)
+
+    fprintf('Finished subject %s\n',subject)
+
+end

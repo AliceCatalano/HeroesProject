@@ -156,8 +156,7 @@ for b = 1:nBands
             Results.(bandName).(clName).r = r;
             Results.(bandName).(clName).p = p;
 
-            fprintf('%s %s: r = %.3f, p = %.4f (n=%d)\n', ...
-                    bandName, clName, r, p, sum(valid));
+            fprintf('%s %s: r = %.3f, p = %.4f (n=%d)\n', bandName, clName, r, p, sum(valid));
 
             % ---- Plot ----
             figure;

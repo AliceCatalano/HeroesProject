@@ -4,8 +4,8 @@ addpath '/home/acatalano/Documents/fieldtrip-20241219';
 ft_defaults;
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 eeglab;
-
-subjects = {'LV04', 'LV05', 'LV06', 'LV07', 'LV08', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18', 'LV20'}; 
+%'LV04', 'LV05', 'LV06', 'LV08', 'LV10', 'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18'
+subjects = {'LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV10', 'LV11','LV12', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'};
 
 base_path = '/home/acatalano/Desktop/HeroesData';
 images_path = '/home/acatalano/Desktop/HeroesData/Elastici/Images'; 
@@ -24,15 +24,15 @@ for i = 1:length(subjects)
     eegFilePath = fullfile(base_path, subject, '/Elastici');
 
     % Create a figure for all topoplots (2x4)
-    fig = figure('Name', ['Power Topographies - ' subject], 'Position', [100 100 1200 600]);
-    % Figure 1: all topoplots (bands x conditions) 2x4
-    fig1 = figure('Name', ['Power Topographies (bands x conditions) - ' subject], 'Position', [100 100 1200 600]);
+    % fig = figure('Name', ['Power Topographies - ' subject], 'Position', [100 100 1200 600]);
+    % % Figure 1: all topoplots (bands x conditions) 2x4
+    % fig1 = figure('Name', ['Power Topographies (bands x conditions) - ' subject], 'Position', [100 100 1200 600]);
 
     % Figure 2: normalized topographies (1x2, conditions)
-    fig2 = figure('Name', ['Normalized Topographies - ' subject], 'Position', [200 200 1200 400]);
+    % fig2 = figure('Name', ['Normalized Topographies - ' subject], 'Position', [200 200 1200 400]);
     for cond = 1:length(conditions)
         condition = conditions{cond};
-        eeg_filename = [subject '_' condition '_final.set'];
+        eeg_filename = [subject '_' condition '_final_epochs.set'];
         converted_file = [subject '_' condition '_Fieldtrip.mat'];
 
         EEG = pop_loadset('filename', eeg_filename, 'filepath', eegFilePath);
@@ -48,11 +48,13 @@ for i = 1:length(subjects)
         % Frequency analysis configuration
         cfg = [];
         cfg.output = 'pow';
-        cfg.method = 'mtmfft';
         cfg.taper = 'hanning';
         cfg.pad = 'nextpow2';
         cfg.foi = 2:0.5:40;
-        cfg.keeptrials = 'no';
+        cfg.method     = 'mtmconvol';
+        cfg.t_ftimwin  = 0.2 * ones(size(cfg.foi));
+        cfg.toi        = -0.4:0.05:1;
+        cfg.keeptrials = 'yes';
         cfg.channel = 'EEG';
 
         TFRhann = ft_freqanalysis(cfg, data);
@@ -70,7 +72,7 @@ for i = 1:length(subjects)
         end
         
         % Reorder power spectrum (chan × freq)
-        TFRhann.powspctrm = TFRhann.powspctrm(reorder_idx, :);
+        TFRhann.powspctrm = TFRhann.powspctrm(:,reorder_idx, :,:);
         
         % Reorder labels
         TFRhann.label = eeg_labels(:);
@@ -89,47 +91,80 @@ for i = 1:length(subjects)
             fs = find(TFRhann.freq <= fmin, 1, 'last');
             fe = find(TFRhann.freq <= fmax, 1, 'last');
 
-            bandfrac = (TFRhann.powspctrm(:, fs:fe) - nanmean(nanmean(TFRhann.powspctrm(:, fs:fe),2),1)) ./ nanmean(nanmean(TFRhann.powspctrm(:, fs:fe),2),1);
-            channels_band = squeeze(nanmean(bandfrac, 2));
+            bandfrac = (TFRhann.powspctrm(:, :, fs:fe,:) - nanmean(TFRhann.powspctrm(:, :, fs:fe,:),[3 2 4 1]) )./ nanmean(TFRhann.powspctrm(:, :, fs:fe,:),[3 2 4 1]);
+            channels_band = squeeze(nanmean(bandfrac, [1 3 4])); % chan × 1
             % Ensure row vector
 
-            figure(fig1);
-            subplot(2,4,(cond-1)*length(bands) + b);
-            topoplot(channels_band, EEG.chanlocs, 'electrodes', 'on', 'gridscale', 100, 'headrad', 0.65);
-            colorbar;
-            title([bands{b} ' - ' condition]);
+            % figure(fig1);
+            % subplot(2,4,(cond-1)*length(bands) + b);
+            % topoplot(channels_band, EEG.chanlocs, 'electrodes', 'on', 'gridscale', 100, 'headrad', 0.65);
+            % colorbar;
+            % title([bands{b} ' - ' condition]);
+            % save_filen1 = fullfile(images_path, [subject '_TE_Topographies.png']);
+            % saveas(fig1, save_filen1);
         end
-        % 
+         
         % Compute average power across channels for each frequency bin
-        mean_scalp = nanmean(TFRhann.powspctrm(:, :), 1);  % 1 x nFreqBins
-        bandpow_norm = TFRhann.powspctrm(:, :) - repmat(mean_scalp, size(TFRhann.powspctrm(:, :),1), 1); % repmat crea una matrice 63x77 in cui copia su ogni canale tutti i valori delle frequenze medie
+        % mean across channels (per trial, freq, time)
+        mean_chan = nanmean(TFRhann.powspctrm, 2);  
+        % dims: rpt × 1 × freq × time
+        % normalize
+        pow_norm = (TFRhann.powspctrm - mean_chan) ./ mean_chan;
         TFRhann_norm = TFRhann;
-        TFRhann_norm.powspctrm = bandpow_norm;
+        TFRhann_norm.powspctrm = pow_norm;
         
+
+        cfg1 = [];
+        cfg1.keeptrials    = 'no'; % estimate single trial power (useful for fourier data) (default = 'no')
+        cfg1.channel       = 'all';
+        cfg1.frequency     = 'all';
+        cfg1.latency       = [-0.4 1];
         % ===== Store =====
         if cond == 1
-            all_data_cond1_norm{i} = TFRhann_norm;
-            RestingStateEO1_allSbjMatrix(i,:,:) = TFRhann_norm.powspctrm;
+            [freq] = ft_freqdescriptives(cfg1, TFRhann_norm);
+            cfg2 = [];
+            cfg2.keepindividual = 'yes';  % Keep individual subject data for later statistical comparison
+            grandavg_cond1 = ft_freqgrandaverage(cfg2, freq);
+            TFRhann_subj.dimord = 'subj_chan_freq_time';
+            TFRhann_subj.powspctrm(i, :, :, :) = grandavg_cond1.powspctrm;
+            TFRhann_subj.elec = TFRhann_norm.elec;
+            TFRhann_subj.label = freq.label;
+            TFRhann_subj.time = freq.time;
+            TFRhann_subj.cfg = freq.cfg;
+            TFRhann_subj.freq = freq.freq;
+            %all_TE1_norm = TFRhann_subj;
         else
-            all_data_cond2_norm{i} = TFRhann_norm;
-            RestingStateEO2_allSbjMatrix(i, :,:) = TFRhann_norm.powspctrm;
+            [freq] = ft_freqdescriptives(cfg1, TFRhann_norm);
+            cfg2 = [];
+            cfg2.keepindividual = 'yes';  % Keep individual subject data for later statistical comparison
+            grandavg_cond2 = ft_freqgrandaverage(cfg2, freq);
+            TFRhann_subj2.dimord = 'subj_chan_freq_time';
+            TFRhann_subj2.powspctrm(i,1:size(freq.powspctrm,1), 1:size(freq.powspctrm,2), 1:size(freq.powspctrm,3)) = freq.powspctrm;
+            TFRhann_subj2.elec = TFRhann_norm.elec;
+            TFRhann_subj2.label = freq.label;
+            TFRhann_subj2.time = freq.time;
+            TFRhann_subj2.cfg = freq.cfg;
+            TFRhann_subj2.freq = freq.freq;
+            %all_TE2_norm = TFRhann_subj;
         end
         % Optionally, divide by the mean if you want relative (% change)
         % bandpow_norm = bandpow_norm ./ repmat(mean_scalp, size(bandpow,1), 1);
         
         % Average across frequencies in this band
-        channels_band = squeeze(nanmean(bandpow_norm, 2));
-        figure(fig2);
-        subplot(1, length(conditions), cond);
-        topoplot(channels_band, EEG.chanlocs, 'electrodes', 'on', 'gridscale', 100, 'headrad', 0.65);
-        colorbar;
-        title(['Topographies - ' subject ' - ' condition]);
+        channels_band = squeeze(nanmean(pow_norm, [1 3 4]));
+        % figure(fig2);
+        % subplot(1, length(conditions), cond);
+        % topoplot(channels_band, EEG.chanlocs, 'electrodes', 'on', 'gridscale', 100, 'headrad', 0.65);
+        % colorbar;
+        % title(['Topographies - ' subject ' - ' condition]);
+        % save_filen2 = fullfile(images_path, [subject '_TE_Topographies.png']);
+        % saveas(fig2, save_filen2);
 
     end
 
-    sgtitle(['Topographies - ' subject]);
-    save_filename = fullfile(images_path, [subject '_TopographiesChannelNorm.png']);
-    saveas(fig, save_filename);
-    close(fig); 
+    % sgtitle(['Topographies - ' subject]);
+    % save_filename = fullfile(images_path, [subject '_TE_TopographiesChannelNorm.png']);
+    % saveas(fig, save_filename);
+    % close(fig); 
 end
 
