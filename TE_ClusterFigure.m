@@ -1,8 +1,8 @@
 clear, close all
 restoredefaultpath;
-addpath '/home/acatalano/Documents/fieldtrip-20241219';
+addpath '/home/acatalano/Matlab/fieldtrip-20250106';
 ft_defaults;
-addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
+addpath '/home/acatalano/Matlab/eeglab_current/eeglab2026.0.0'
 eeglab;
 
 subjects = {'LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV10', 'LV11','LV12', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'};
@@ -161,3 +161,59 @@ annotation('textbox', [0 0.97 1 0.03], ...
 if ~exist(images_path, 'dir'), mkdir(images_path); end
 exportgraphics(fig, fullfile(images_path, 'ClusterTopo_BandxTime.png'),'Resolution', 300);
 disp('Figure saved to Images folder.');
+%%
+figure('Color','w','Position',[200 200 800 350]);
+
+beta_tw = [2 3];
+
+titles = {'Beta: -0.2 to 0 s','Beta: 0 to 0.2 s'};
+
+for k = 1:2
+
+    stat = stat_all{3,beta_tw(k)};
+
+    subplot(1,2,k)
+
+    nonzero_channelsN = [];
+    nonzero_channelsP = [];
+
+    if isfield(stat,'negclusterslabelmat') && ~isempty(stat.negclusterslabelmat)
+        nonzero_channelsN = find(any(stat.negclusterslabelmat ~= 0,2));
+    end
+
+    if isfield(stat,'posclusterslabelmat') && ~isempty(stat.posclusterslabelmat)
+        nonzero_channelsP = find(any(stat.posclusterslabelmat ~= 0,2));
+    end
+
+    sig_el = [nonzero_channelsN(:); nonzero_channelsP(:)];
+
+    if ~isempty(sig_el)
+
+        topoplot(stat.stat,EEG.chanlocs, ...
+            'gridscale',150, ...
+            'headrad',0.61, ...
+            'electrodes','off', ...
+            'maplimits',[-5 5], ...
+            'emarker2',{sig_el,'o',[0 0 0],6,1});
+
+    else
+
+        topoplot(stat.stat,EEG.chanlocs,'gridscale',150, ...
+            'headrad',0.61, ...
+            'electrodes','off', ...
+            'maplimits',[-5 5]);
+
+    end
+
+    title(titles{k},'FontSize',18)
+
+end
+
+colormap(jet)
+cb = colorbar;
+cb.Position = [0.92 0.15 0.02 0.7];
+cb.Label.String = 'T-statistic';
+cb.Label.FontSize = 18;
+cb.FontSize = 18;
+
+sgtitle('Significant Beta Clusters: TE2 vs TE1','FontSize',18)

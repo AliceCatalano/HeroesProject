@@ -3,7 +3,7 @@ clear; close all; clc;
 % Paths
 base_path = '/home/acatalano/Desktop/HeroesData';
 rs_path   = fullfile(base_path, 'RestingState');
-addpath('/home/acatalano/Documents/fieldtrip-20241219');
+addpath '/home/acatalano/Matlab/fieldtrip-20250106';
 ft_defaults;
 
 load(fullfile(rs_path, 'grandavg_eo2.mat')); % EO2
@@ -92,8 +92,11 @@ EEG_delta = EO2_band - EO1_band;  % subjects × bands
 % end
 %%
 fprintf('\nCorrelation: Time reduction vs Resting-state EEG change\n');
-
+Results_notROIspecific = struct;
 for b = 1:nBands
+
+    bandName = bands{b};
+
     x = time_reduction;
     y = EEG_delta(:,b);
 
@@ -101,16 +104,21 @@ for b = 1:nBands
 
     [r,p] = corr(x(valid), y(valid), 'Type','Pearson');
 
-    fprintf('%s band: r = %.3f, p = %.4f (n=%d)\n', ...
-        bands{b}, r, p, sum(valid));
+    Results_notROIspecific.(bandName).r = r;
+    Results_notROIspecific.(bandName).p = p;
+    Results_notROIspecific.(bandName).n = sum(valid);
 
-    % Plot
+    fprintf('%s band: r = %.3f, p = %.4f (n=%d)\n',bandName, r, p, sum(valid));
+
     figure;
-    scatter(x(valid), y(valid), 60, 'filled');
+    scatter(x(valid), y(valid),60,'filled');
     lsline;
+
     xlabel('Time reduction (TE1 − TE2) [s]');
     ylabel('Δ Resting Power (EO2 − EO1)');
-    title(sprintf('%s band: r = %.2f, p = %.3f', bands{b}, r, p));
+
+    title(sprintf('%s band: r = %.2f, p = %.3f',bandName, r, p));
+
     grid on;
 end
 % Correlation: Time reduction vs Resting-state EEG change
