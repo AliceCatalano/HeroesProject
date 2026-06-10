@@ -15,7 +15,7 @@ load(fullfile(base_path, 'Elastici/TE2_durations_matrix.mat'));
 mean_TE1 = mean(durations_matrix_TE1, 1, 'omitnan');
 mean_TE2 = mean(durations_matrix_TE2, 1, 'omitnan');
 
-time_reduction = mean_TE1 - mean_TE2;   % TE1 − TE2
+time_reduction =mean_TE2 - mean_TE1;   % TE1 − TE2
 time_reduction = time_reduction(:);     % column vector
 
 bands = {'Theta','Alpha','Beta','Gamma'};

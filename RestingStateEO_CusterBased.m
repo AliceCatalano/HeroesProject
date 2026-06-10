@@ -87,7 +87,7 @@ for b = 1:length(bands)
     end
     el = [nonzero_channelsN(:); nonzero_channelsP(:)];
     figure;
-    topoplot(stat.stat, EEG.chanlocs, 'gridscale', 100, 'headrad', 0.61, 'electrodes', 'off', 'maplimits', [-5 5], 'emarker2', {el, 'o', [0 0 0], 5, 1});
+    topoplot(stat.stat, EEG.chanlocs, 'gridscale', 100, 'headrad', 0.61, 'electrodes', 'off', 'maplimits', [-5 5]);%, 'emarker2', {el, 'o', [0 0 0], 5, 1});
     title(sprintf('Cluster test: %s band (%d–%d Hz)', bands{b}, freq_ranges(b,1), freq_ranges(b,2)));
     colorbar;
     % ---- Plot results ----
