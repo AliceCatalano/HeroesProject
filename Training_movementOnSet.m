@@ -2,7 +2,7 @@ clear; clc; close all
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
 eeglab;
 basePath = '/home/acatalano/Desktop/HeroesData';
-subjects = {'LV05'};
+subjects = {'LV08'};
 max_trials = 50;
 nSubjects = numel(subjects);
 numTrialsPerLevel = 10;
@@ -24,8 +24,7 @@ for j = 1:nSubjects
     for i = 1:numel(TsIdx)
         lvl = ceil(i / numTrialsPerLevel);
         rep = mod(i-1, numTrialsPerLevel) + 1;
-        mocapFile = fullfile(basePath, subject, 'MocapData', ...
-            sprintf('Level%d', lvl), ...
+        mocapFile = fullfile(basePath, subject, 'MocapData',sprintf('Level%d', lvl), ...
             sprintf('motiondata_Rep%d.txt', rep));
         
         if ~isfile(mocapFile)
@@ -169,22 +168,22 @@ for j = 1:nSubjects
         end
         
         % --- Insert event into EEG ---
-        % newEvent = EEG.event(TsIdx(i));
-        % newEvent.type = 'MvOn';
-        % newEvent.code = 'MvOn';
-        % newEvent.latency = EEG.event(TsIdx(i)).latency + onsetTime * EEG.srate;
-        % newEvent.duration = 0;
-        % 
-        % if isfield(newEvent, 'urevent')
-        %     newEvent.urevent = length(EEG.urevent) + 1;
-        % end
-        % 
-        % EEG.event(end+1) = newEvent; %#ok<AGROW>  
+        newEvent = EEG.event(TsIdx(i));
+        newEvent.type = 'MvOn';
+        newEvent.code = 'MvOn';
+        newEvent.latency = EEG.event(TsIdx(i)).latency + onsetTime * EEG.srate;
+        newEvent.duration = 0;
+
+        if isfield(newEvent, 'urevent')
+            newEvent.urevent = length(EEG.urevent) + 1;
+        end
+
+        EEG.event(end+1) = newEvent; %#ok<AGROW>  
     end
     
     % Sort events by latency
-    % [~, sortIdx] = sort([EEG.event.latency]);
-    % EEG.event = EEG.event(sortIdx);
+    [~, sortIdx] = sort([EEG.event.latency]);
+    EEG.event = EEG.event(sortIdx);
     
     % Display failed trials summary
     if ~isempty(failedTrials)
@@ -193,10 +192,9 @@ for j = 1:nSubjects
     end
     
     % Save updated EEG dataset
-    % EEG = eeg_checkset(EEG);
-    % EEG = pop_saveset(EEG, 'filename', [subject '_with_MvOn.set'], ...
-    %     'filepath', eegFilePath);
-    % fprintf('Saved: %s\n', [subject '_with_MvOn.set']);
+    EEG = eeg_checkset(EEG);
+    EEG = pop_saveset(EEG, 'filename', [subject '_with_MvOn.set'], 'filepath', eegFilePath);
+    fprintf('Saved: %s\n', [subject '_with_MvOn.set']);
 end
 
 %% --- Visualization: Plot 3D movement for a selected Level and Repetition ---

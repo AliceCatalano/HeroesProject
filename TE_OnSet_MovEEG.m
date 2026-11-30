@@ -7,8 +7,8 @@ eeglab;
 %% PARAMETERS
 
 basePath = '/home/acatalano/Desktop/HeroesData';
-%LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV10', 'LV11',
-subjects =  {'LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'};
+%LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV10', 'LV11','LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17',,'LV20'
+subjects =  {'LV18'};
 
 
 TEST_MOCAP_SUBDIR = 'MocapData';

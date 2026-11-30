@@ -1,11 +1,11 @@
 clear, close all
 restoredefaultpath;
-addpath '/home/acatalano/Documents/fieldtrip-20241219';
+addpath '/home/acatalano/Matlab/fieldtrip-20250106';
 ft_defaults;
-addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
+addpath '/home/acatalano/Matlab/eeglab_current/eeglab2026.0.0'
 eeglab;
 
-subjects = {'LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV09','LV10', 'LV11','LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'}; 
+%subjects = {'LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV09','LV10', 'LV11','LV12', 'LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV20'}; 
 
 base_path = '/home/acatalano/Desktop/HeroesData/Elastici';
 images_path = 'home/acatalano/Desktop/HeroesData/Elastici/Images'; 
@@ -21,12 +21,12 @@ for cond = 1:length(conditions)
     load(fullfile(base_path,filename))
 end 
 
-% cfg = [];
-% cfg.keepindividual = 'yes';  % Keep individual subject data for later statistical comparison
-% grandavg_cond1 = ft_freqgrandaverage(cfg, TFRhann_subj);
-% grandavg_cond2 = ft_freqgrandaverage(cfg, TFRhann_subj2);
-% grandavg_cond1.elec = TFRhann_subj.elec;
-% grandavg_cond2.elec = TFRhann_subj.elec;
+cfg = [];
+cfg.keepindividual = 'yes';  % Keep individual subject data for later statistical comparison
+grandavg_cond1 = ft_freqgrandaverage(cfg, TFRhann_subj);
+grandavg_cond2 = ft_freqgrandaverage(cfg, TFRhann_subj2);
+grandavg_cond1.elec = TFRhann_subj.elec;
+grandavg_cond2.elec = TFRhann_subj.elec;
 
 EEG = pop_loadset('filename', 'LV04_EO_downS_filt.set', 'filepath', '/home/acatalano/Desktop/HeroesData/LV04/RestingState');
 %%
@@ -92,7 +92,7 @@ for b = 1:length(bands)
         cfg.neighbours = ft_prepare_neighbours(cfg_neighb, Te1_notime);
         
         % design
-        subj = 14;
+        subj = 16;
         design = zeros(2,2*subj);
         
         design(1,:) = [1:subj 1:subj];

@@ -3,18 +3,17 @@ clear, clc, close all
 addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0';
 eeglab;
 %subj x trial x chan x freq
-subjects = {'LV01','LV04', 'LV05', 'LV06', 'LV07','LV08', 'LV09','LV10', 'LV11','LV12','LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV19','LV20'};
-
-%subjects = {'LV20'};
+%subjects = {'LV01','LV05','LV07','LV08', 'LV10','LV11','LV12','LV13','LV14','LV15','LV16','LV17','LV18','LV19','LV20'};
+subjects = {'LV08'};
 base_path = '/home/acatalano/Desktop/HeroesData';
 
 for i = 1:length(subjects)
     subject = subjects{i};
     subjectFolder = fullfile(base_path, subject);
-    eegFileName=  sprintf('%s_train_MvOn.set', subject);
+    eegFileName=  sprintf('%s_with_MvOn.set', subject);
     
     EEG = pop_loadset('filename', eegFileName, 'filepath', subjectFolder);
-    EEG = pop_epoch( EEG, {'MvOn'}, [-0.4  1], 'newname', [subject '_onSet_epochs'], 'epochinfo', 'yes');
+    EEG = pop_epoch( EEG, {'MvOn'}, [-1  5], 'newname', [subject '_onSet_epochs'], 'epochinfo', 'yes');
     [ALLEEG, EEG, CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'setname',eegFileName, 'gui', 'off');
     EEG = eeg_checkset(EEG);
     pop_eegplot( EEG, 1, 1, 1);

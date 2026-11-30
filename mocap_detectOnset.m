@@ -1,5 +1,4 @@
-function [onsetTime, onsetIdx] = mocap_detectOnset( ...
-        speed, timeVec, threshold, searchStart, searchEnd, minSustain)
+function [onsetTime, onsetIdx] = mocap_detectOnset(speed, timeVec, threshold, searchStart, searchEnd, minSustain)
 % MOCAP_DETECTONSET  Find first sample where speed exceeds threshold for
 %   minSustain consecutive samples, within [searchStart : searchEnd].
 %

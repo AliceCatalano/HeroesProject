@@ -1,0 +1,10 @@
+*.mat
+*.set
+*.fdt
+*.eeg
+*.vhdr
+*.vmrk
+*.fig
+HeroesData/
+*.mat
+*.asv

@@ -1,11 +1,6 @@
-% =========================================================================
 %  Training_OnSet_MovEEG.m
-%
 %  Mirrors the logic of TE_OnSet_MovEEG.m for Training data.
-%
-%  KEY FEATURES:
-%    - Choose which subject(s) and which level(s) to process at runtime
-%      → you can stop mid-way and resume on a different day
+% - Choose which subject(s) and which level(s) to process at runtime → you can stop mid-way and resume on a different day
 %    - Automated onset detection per trial with inline speed plot
 %    - MvOn events inserted into EEG immediately (like TE code)
 %    - Interactive review: enter a corrected onset time (seconds after Ts)
@@ -24,13 +19,13 @@ clear; clc; close all;
 
 %   Add helpers to path        --
 addpath(fullfile(fileparts(mfilename('fullpath')), 'MoCap_helpers'));
-addpath '/home/acatalano/Documents/eeglab_current/eeglab2025.0.0'
+addpath '/home/acatalano/Matlab/eeglab_current/eeglab2026.0.0'
 eeglab;
 
 % PARAMETERS  — edit here
 basePath          = '/home/acatalano/Desktop/HeroesData';
-%done 'LV01','LV05',
-allSubjects       = {'LV04','LV06','LV07','LV08', 'LV09','LV10', 'LV11','LV12','LV13', 'LV14', 'LV15', 'LV16', 'LV17','LV18','LV19','LV20'};
+%done      MISSING 'LV04','LV06','LV09',
+allSubjects       = {'LV08'};
 numTrialsPerLevel = 10;
 numLevels         = 5;   % total number of levels in the experiment
 
@@ -79,14 +74,9 @@ for j = 1:numel(subjects)
 
     %   Build a blank trialResults skeleton (all levels/reps)  ---
     nTotal = numLevels * numTrialsPerLevel;
-    blankResults = table( ...
-        zeros(nTotal,1), zeros(nTotal,1), ...
-        NaN(nTotal,1),   NaN(nTotal,1), ...
-        NaN(nTotal,1),   strings(nTotal,1), ...
-        false(nTotal,1), ...
-        'VariableNames', {'Level','Rep', ...
-                          'Ts_latency_samples','Ts_latency_sec', ...
-                          'MvOn_delay_sec','WhichHand','DetectionFailed'});
+    blankResults = table( zeros(nTotal,1), zeros(nTotal,1),NaN(nTotal,1),   NaN(nTotal,1), ...
+        NaN(nTotal,1),   strings(nTotal,1),false(nTotal,1), ...
+        'VariableNames', {'Level','Rep','Ts_latency_samples','Ts_latency_sec','MvOn_delay_sec','WhichHand','DetectionFailed'});
     for lvl = 1:numLevels
         for rep = 1:numTrialsPerLevel
             rowIdx = (lvl-1)*numTrialsPerLevel + rep;
@@ -137,8 +127,7 @@ for j = 1:numel(subjects)
             trialResults.Ts_latency_sec(rowIdx)     = (tsLat - 1) / EEG.srate;
 
             %   Load MoCap file       -
-            mocapFile = fullfile(basePath, subject, 'MocapData', ...
-                sprintf('Level%d', lvl), sprintf('motiondata_Rep%d.txt', rep));
+            mocapFile = fullfile(basePath, subject, 'MocapData',sprintf('Level%d', lvl), sprintf('motiondata_Rep%d.txt', rep));
 
             if ~isfile(mocapFile)
                 warning('  Missing: %s', mocapFile);
@@ -194,17 +183,14 @@ for j = 1:numel(subjects)
 
             % Ts marker at t=0 (start of file = trial start)
             tsIdxMocap = 1;  % trial file starts at Ts
-            plot3(R(tsIdxMocap,1), R(tsIdxMocap,2), R(tsIdxMocap,3), ...
-                'ko', 'MarkerSize', 10, 'LineWidth', 2);
+            plot3(R(tsIdxMocap,1), R(tsIdxMocap,2), R(tsIdxMocap,3),'ko', 'MarkerSize', 10, 'LineWidth', 2);
 
             if ~isnan(onsetTime)
                 mvIdx = find(timeVec >= onsetTime, 1);
                 if strcmp(whichHand, 'Right')
-                    plot3(R(mvIdx,1), R(mvIdx,2), R(mvIdx,3), ...
-                        'go', 'MarkerSize', 10, 'LineWidth', 2);
+                    plot3(R(mvIdx,1), R(mvIdx,2), R(mvIdx,3), 'go', 'MarkerSize', 10, 'LineWidth', 2);
                 else
-                    plot3(L(mvIdx,1), L(mvIdx,2), L(mvIdx,3), ...
-                        'go', 'MarkerSize', 10, 'LineWidth', 2);
+                    plot3(L(mvIdx,1), L(mvIdx,2), L(mvIdx,3), 'go', 'MarkerSize', 10, 'LineWidth', 2);
                 end
             end
 
@@ -246,9 +232,7 @@ for j = 1:numel(subjects)
     EEG.event    = EEG.event(sortIdx);
     EEG          = eeg_checkset(EEG);
 
-    % =====================================================================
-    %  INTERACTIVE REVIEW LOOP  (mirrors TE code exactly)
-    % =====================================================================
+    % INTERACTIVE REVIEW LOOP  (mirrors TE code exactly)
     fprintf('\n=== Interactive Review [%s] ===\n', subject);
     fprintf('  Enter Shape=Level, Acq=Rep to correct an onset.\n');
     fprintf('  Leave "New onset" blank to keep auto result.\n');
